@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>参数化单人麻将在线面子保留问题</title>
+<style>
+:root {
+    --stage-bg: #141414;
+    --slide-bg: #1a1a1a;
+    --black: #171717;
+    --paper: #f5f1e9;
+    --orange: #ff5a1f;
+    --yellow: #f5d547;
+    --gray: #b9b2a8;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+
+.deck-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+
+.deck-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    transform-origin: 0 0;
+    background: var(--slide-bg, #fff);
+}
+
+.slide {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: var(--slide-bg, #fff);
+}
+
+.slide.active,
+.slide.visible {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 1;
+}
+
+img,
+video,
+canvas,
+svg {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.deck-controls {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 1000;
+}
+
+@media print {
+    html,
+    body {
+        width: 1920px;
+        height: auto;
+        overflow: visible;
+        background: #fff;
+    }
+
+    .deck-viewport {
+        position: static;
+        overflow: visible;
+        background: #fff;
+    }
+
+    .deck-stage {
+        position: static;
+        width: auto;
+        height: auto;
+        transform: none !important;
+        background: none;
+    }
+
+    .slide {
+        position: relative;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: 1920px;
+        height: 1080px;
+        break-after: page;
+        page-break-after: always;
+    }
+
+    .slide:last-child {
+        break-after: auto;
+        page-break-after: auto;
+    }
+
+    .deck-controls {
+        display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    color: var(--paper);
+    font-family: "Arial Narrow", "Microsoft YaHei", sans-serif;
+    background: #141414;
+}
+
+.slide {
+    position: relative;
+    background:
+        radial-gradient(circle at 80% 12%, rgba(255, 90, 31, 0.2), transparent 21%),
+        linear-gradient(135deg, #181818 0%, #272727 62%, #101010 100%);
+}
+
+.slide::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 34px;
+    background: var(--orange);
+    animation: bar-in 700ms ease-out both;
+}
+
+.slide::after {
+    content: "";
+    position: absolute;
+    left: 34px;
+    right: 0;
+    top: 650px;
+    height: 1px;
+    background: rgba(245, 241, 233, 0.22);
+}
+
+.chrome,
+.hero,
+.tile-field,
+.footer {
+    position: relative;
+    z-index: 1;
+}
+
+.chrome {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 56px 92px 0 112px;
+    color: var(--gray);
+    font-family: "Courier New", monospace;
+    font-size: 18px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    animation: fade-up 700ms 80ms ease-out both;
+}
+
+.chrome .mark {
+    color: var(--orange);
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.hero {
+    margin: 204px 0 0 112px;
+    animation: fade-up 800ms 160ms ease-out both;
+}
+
+.kicker {
+    color: var(--yellow);
+    font-family: "Courier New", monospace;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+}
+
+h1 {
+    width: 1080px;
+    margin: 20px 0 24px;
+    color: var(--paper);
+    font-size: 100px;
+    font-weight: 900;
+    line-height: 0.98;
+    letter-spacing: -0.065em;
+}
+
+.subline {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    color: var(--gray);
+    font-size: 28px;
+}
+
+.subline .slash {
+    color: var(--orange);
+    font-size: 42px;
+    font-weight: 900;
+}
+
+.tile-field {
+    position: absolute;
+    right: 112px;
+    top: 178px;
+    width: 566px;
+    height: 520px;
+    transform: rotate(-7deg);
+    animation: field-in 900ms 220ms ease-out both;
+}
+
+.tile-field::before {
+    content: "";
+    position: absolute;
+    inset: -24px;
+    border: 1px solid rgba(245, 213, 71, 0.48);
+    transform: rotate(11deg);
+}
+
+.tile {
+    position: absolute;
+    width: 146px;
+    height: 182px;
+    padding-top: 15px;
+    border: 4px solid var(--paper);
+    background: var(--orange);
+    color: var(--black);
+    font-family: Georgia, serif;
+    font-size: 90px;
+    font-weight: 700;
+    line-height: 152px;
+    text-align: center;
+    box-shadow: 15px 15px 0 rgba(245, 213, 71, 0.88);
+    animation: tile-pop 800ms ease-out both, tile-rock 5.6s ease-in-out infinite;
+}
+
+.tile::after {
+    content: "";
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: 16px;
+    height: 8px;
+    background: var(--black);
+}
+
+.tile-1 { left: 22px; top: 150px; transform: rotate(-8deg); animation-delay: 340ms, -0.4s; }
+.tile-2 { left: 192px; top: 28px; transform: rotate(8deg); animation-delay: 430ms, -1.5s; }
+.tile-3 { right: 10px; top: 174px; transform: rotate(5deg); animation-delay: 520ms, -2.6s; }
+.tile-4 { left: 150px; bottom: 0; transform: rotate(-3deg); animation-delay: 610ms, -3.4s; }
+
+.tile-label {
+    position: absolute;
+    right: 8px;
+    bottom: -64px;
+    color: var(--yellow);
+    font-family: "Courier New", monospace;
+    font-size: 18px;
+    letter-spacing: 0.1em;
+}
+
+.footer {
+    position: absolute;
+    left: 112px;
+    right: 112px;
+    bottom: 58px;
+    display: flex;
+    justify-content: space-between;
+    color: var(--gray);
+    font-family: "Courier New", monospace;
+    font-size: 16px;
+    letter-spacing: 0.12em;
+    animation: fade-up 700ms 450ms ease-out both;
+}
+
+.footer strong {
+    color: var(--orange);
+    font-weight: 400;
+}
+
+@keyframes bar-in { from { transform: scaleY(0); transform-origin: top; } to { transform: scaleY(1); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes field-in { from { opacity: 0; transform: rotate(-7deg) translateX(80px) scale(0.84); } to { opacity: 1; transform: rotate(-7deg) translateX(0) scale(1); } }
+@keyframes tile-pop { from { opacity: 0; transform: scale(0.35) rotate(0); } to { opacity: 1; } }
+@keyframes tile-rock { 0%, 100% { margin-top: 0; } 50% { margin-top: -13px; } }
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+    <main class="deck-stage">
+        <section class="slide active">
+            <div class="chrome"><span class="mark">OA / 01</span><span>CLASS PRE · RESEARCH PROGRESS</span></div>
+            <div class="hero">
+                <div class="kicker">ONLINE ALGORITHM / MAHJONG</div>
+                <h1>参数化单人麻将<br>在线面子保留问题</h1>
+                <div class="subline"><span>容量有限</span><span class="slash">/</span><span>未来未知</span><span class="slash">/</span><span>竞争比</span></div>
+            </div>
+            <div class="tile-field" aria-hidden="true">
+                <div class="tile tile-1">1</div>
+                <div class="tile tile-2">2</div>
+                <div class="tile tile-3">3</div>
+                <div class="tile tile-4">4</div>
+                <div class="tile-label">KEEP / DISCARD / PROVE</div>
+            </div>
+            <div class="footer"><span><strong>RESEARCH NOTE</strong> · deterministic · randomized · lookahead</span><span>2026</span></div>
+        </section>
+    </main>
+</div>
+<script>
+const stage = document.querySelector('.deck-stage');
+function fitStage() {
+    const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    const x = (window.innerWidth - 1920 * scale) / 2;
+    const y = (window.innerHeight - 1080 * scale) / 2;
+    stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+}
+window.addEventListener('resize', fitStage);
+fitStage();
+</script>
+</body>
+</html>

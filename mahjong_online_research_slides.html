@@ -1,0 +1,2334 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>参数化单人麻将在线面子保留问题</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@500;600;700;800&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+    --stage-bg: #c9d7e6;
+    --slide-bg: #f7f4ec;
+    --paper: #f7f4ec;
+    --paper-deep: #eee9dc;
+    --ink: #102a43;
+    --ink-soft: #294b68;
+    --muted: #60758a;
+    --blue: #1746d1;
+    --blue-soft: #dbe5ff;
+    --coral: #e85d45;
+    --coral-soft: #f7d4ca;
+    --gold: #c49638;
+    --grid: rgba(23, 70, 209, 0.105);
+    --shadow: 16px 16px 0 rgba(23, 70, 209, 0.12);
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --duration-normal: 0.62s;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+
+.deck-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+
+.deck-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    transform-origin: 0 0;
+    background: var(--slide-bg, #fff);
+}
+
+.slide {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: var(--slide-bg, #fff);
+}
+
+.slide.active,
+.slide.visible {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 1;
+}
+
+img,
+video,
+canvas,
+svg {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.deck-controls {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 1000;
+}
+
+@media print {
+    html,
+    body {
+        width: 1920px;
+        height: auto;
+        overflow: visible;
+        background: #fff;
+    }
+
+    .deck-viewport {
+        position: static;
+        overflow: visible;
+        background: #fff;
+    }
+
+    .deck-stage {
+        position: static;
+        width: auto;
+        height: auto;
+        transform: none !important;
+        background: none;
+    }
+
+    .slide {
+        position: relative;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: 1920px;
+        height: 1080px;
+        break-after: page;
+        page-break-after: always;
+    }
+
+    .slide:last-child {
+        break-after: auto;
+        page-break-after: auto;
+    }
+
+    .deck-controls,
+    .deck-ui,
+    .edit-hotzone,
+    .edit-toggle,
+    .edit-panel {
+        display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+}
+
+body {
+    color: var(--ink);
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+.slide {
+    padding: 70px 88px;
+    background-color: var(--paper);
+    background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 48px 48px;
+}
+
+.slide::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, rgba(247, 244, 236, 0.94), rgba(247, 244, 236, 0.74));
+}
+
+.slide > * {
+    position: relative;
+    z-index: 1;
+}
+
+.chapter-slide {
+    --slide-bg: var(--ink);
+    background-color: var(--ink);
+    background-image:
+        linear-gradient(rgba(247, 244, 236, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(247, 244, 236, 0.07) 1px, transparent 1px);
+    background-size: 48px 48px;
+    color: var(--paper);
+}
+
+.chapter-slide::before {
+    background:
+        radial-gradient(circle at 86% 22%, rgba(232, 93, 69, 0.35), transparent 24%),
+        linear-gradient(115deg, rgba(16, 42, 67, 0.96), rgba(16, 42, 67, 0.76));
+}
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--blue);
+    font-family: "Roboto Mono", monospace;
+    font-size: 18px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.chapter-slide .topbar,
+.chapter-slide .footer {
+    color: rgba(247, 244, 236, 0.62);
+}
+
+.topbar .left,
+.topbar .right {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.topbar .mark {
+    color: var(--coral);
+    font-weight: 600;
+}
+
+.topbar .rule {
+    width: 280px;
+    height: 2px;
+    background: currentColor;
+    opacity: 0.72;
+}
+
+.footer {
+    position: absolute;
+    left: 88px;
+    right: 88px;
+    bottom: 54px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 2px solid currentColor;
+    padding-top: 15px;
+    color: var(--muted);
+    font-family: "Roboto Mono", monospace;
+    font-size: 16px;
+    letter-spacing: 0.08em;
+}
+
+.footer .accent {
+    color: var(--coral);
+}
+
+h1,
+h2,
+h3 {
+    font-family: "Noto Serif SC", Georgia, serif;
+    font-weight: 700;
+    letter-spacing: -0.055em;
+}
+
+h1 {
+    font-size: 88px;
+    line-height: 1.13;
+}
+
+h2 {
+    font-size: 62px;
+    line-height: 1.18;
+}
+
+h3 {
+    font-size: 36px;
+    line-height: 1.22;
+}
+
+.eyebrow,
+.kicker {
+    color: var(--coral);
+    font-family: "Roboto Mono", monospace;
+    font-size: 20px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.eyebrow {
+    font-family: "Noto Serif SC", Georgia, serif;
+    font-size: 26px;
+    font-style: italic;
+    letter-spacing: 0.04em;
+    text-transform: none;
+}
+
+.eyebrow::before {
+    content: "";
+    display: inline-block;
+    width: 58px;
+    height: 3px;
+    margin: 0 14px 6px 0;
+    background: var(--coral);
+}
+
+.lede {
+    color: var(--muted);
+    font-size: 30px;
+    line-height: 1.62;
+}
+
+.small {
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1.55;
+}
+
+.formula {
+    color: var(--blue);
+    font-family: "Noto Serif SC", Georgia, serif;
+    font-size: 48px;
+    line-height: 1.28;
+    letter-spacing: 0.015em;
+}
+
+.formula strong {
+    color: var(--coral);
+    font-weight: 700;
+}
+
+.formula-box {
+    border-top: 2px solid var(--blue);
+    border-bottom: 2px solid var(--blue);
+    padding: 24px 0;
+}
+
+.card {
+    border: 2px solid rgba(16, 42, 67, 0.28);
+    background: rgba(247, 244, 236, 0.78);
+    box-shadow: var(--shadow);
+}
+
+.card.soft {
+    border-color: rgba(23, 70, 209, 0.2);
+    background: rgba(219, 229, 255, 0.54);
+    box-shadow: none;
+}
+
+.card.coral {
+    border-color: var(--coral);
+    background: var(--coral);
+    color: var(--ink);
+    box-shadow: 14px 14px 0 rgba(16, 42, 67, 0.16);
+}
+
+.card.dark {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: 14px 14px 0 rgba(23, 70, 209, 0.2);
+}
+
+.tag {
+    display: inline-block;
+    border: 1px solid currentColor;
+    padding: 8px 13px;
+    font-family: "Roboto Mono", monospace;
+    font-size: 16px;
+    letter-spacing: 0.1em;
+}
+
+.reveal {
+    opacity: 0;
+    transform: translateY(28px);
+    transition: opacity var(--duration-normal) var(--ease-out-expo), transform var(--duration-normal) var(--ease-out-expo);
+}
+
+.slide.visible .reveal {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.slide.visible .reveal:nth-child(2) { transition-delay: 0.12s; }
+.slide.visible .reveal:nth-child(3) { transition-delay: 0.24s; }
+.slide.visible .reveal:nth-child(4) { transition-delay: 0.36s; }
+.slide.visible .reveal:nth-child(5) { transition-delay: 0.48s; }
+
+.hero-title {
+    width: 1010px;
+    margin-top: 176px;
+}
+
+.hero-title h1 {
+    margin: 26px 0 28px;
+}
+
+.hero-title .lede {
+    width: 780px;
+}
+
+.hero-diagram {
+    position: absolute;
+    right: 132px;
+    top: 230px;
+    width: 590px;
+    height: 590px;
+}
+
+.hero-diagram::before,
+.hero-diagram::after {
+    content: "";
+    position: absolute;
+    border: 2px solid var(--blue);
+    border-radius: 50%;
+}
+
+.hero-diagram::before { inset: 50px; opacity: 0.25; }
+.hero-diagram::after { inset: 154px; border-color: var(--coral); opacity: 0.72; }
+
+.hero-axis-h,
+.hero-axis-v {
+    position: absolute;
+    background: var(--blue);
+    opacity: 0.36;
+}
+
+.hero-axis-h { left: 0; right: 0; top: 50%; height: 2px; }
+.hero-axis-v { top: 0; bottom: 0; left: 50%; width: 2px; }
+
+.tile {
+    position: absolute;
+    display: flex;
+    width: 120px;
+    height: 160px;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+    border: 3px solid var(--ink);
+    background: var(--paper-deep);
+    filter: drop-shadow(10px 10px 0 rgba(23, 70, 209, 0.18));
+}
+
+.tile .tile-art {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.tile.t1 { left: 30px; top: 106px; transform: rotate(-8deg); }
+.tile.t2 { left: 236px; top: 18px; transform: rotate(5deg); }
+.tile.t3 { right: 18px; top: 136px; transform: rotate(10deg); }
+.tile.t4 { left: 112px; bottom: 42px; transform: rotate(6deg); }
+.tile.t5 { right: 94px; bottom: 26px; transform: rotate(-7deg); }
+
+.section-number {
+    position: absolute;
+    right: 110px;
+    bottom: 72px;
+    color: rgba(247, 244, 236, 0.18);
+    font-family: "Roboto Mono", monospace;
+    font-size: 220px;
+    line-height: 0.8;
+    letter-spacing: -0.1em;
+}
+
+.section-copy {
+    width: 1120px;
+    margin-top: 245px;
+}
+
+.section-copy h2 {
+    margin: 24px 0;
+    color: var(--paper);
+    font-size: 94px;
+}
+
+.section-copy p {
+    width: 820px;
+    color: rgba(247, 244, 236, 0.72);
+    font-size: 30px;
+    line-height: 1.58;
+}
+
+.split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 58px;
+    margin-top: 82px;
+}
+
+.slide-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    margin-top: 68px;
+}
+
+.slide-heading h2 {
+    max-width: 1180px;
+}
+
+.slide-heading .slide-label {
+    color: var(--blue);
+    font-family: "Roboto Mono", monospace;
+    font-size: 18px;
+    letter-spacing: 0.14em;
+}
+
+.body-grid {
+    display: grid;
+    grid-template-columns: 0.96fr 1.04fr;
+    gap: 62px;
+    margin-top: 54px;
+}
+
+.three-cols {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 28px;
+    margin-top: 56px;
+}
+
+.four-cols {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 24px;
+    margin-top: 54px;
+}
+
+.info-card {
+    min-height: 214px;
+    padding: 28px;
+}
+
+.info-card h3 {
+    margin-bottom: 16px;
+    color: var(--blue);
+    font-size: 31px;
+}
+
+.info-card p {
+    color: var(--muted);
+    font-size: 23px;
+    line-height: 1.55;
+}
+
+.excluded {
+    min-height: 214px;
+    padding: 28px;
+    border-left: 8px solid var(--coral);
+    background: rgba(232, 93, 69, 0.12);
+}
+
+.excluded h3 {
+    margin-bottom: 18px;
+    color: var(--coral);
+    font-size: 30px;
+}
+
+.excluded p {
+    color: var(--ink-soft);
+    font-size: 22px;
+    line-height: 1.54;
+}
+
+.meld-card {
+    min-height: 352px;
+    padding: 36px;
+}
+
+.meld-card h3 {
+    margin-bottom: 14px;
+    color: var(--blue);
+}
+
+.meld-card p {
+    color: var(--muted);
+    font-size: 23px;
+    line-height: 1.5;
+}
+
+.meld-tiles {
+    display: flex;
+    gap: 13px;
+    margin: 32px 0 28px;
+}
+
+.meld-tile {
+    width: 78px;
+    height: 98px;
+    border: 2px solid var(--ink);
+    background: var(--paper-deep);
+    color: var(--ink);
+    font-family: Georgia, serif;
+    font-size: 38px;
+    line-height: 94px;
+    text-align: center;
+}
+
+.meld-tile.active {
+    border-color: var(--coral);
+    background: var(--coral-soft);
+}
+
+.real-mahjong-grid {
+    display: grid;
+    grid-template-columns: 0.86fr 1.14fr;
+    gap: 42px;
+    margin-top: 42px;
+    align-items: stretch;
+}
+
+.rule-stack {
+    display: grid;
+    grid-template-rows: repeat(3, 1fr) auto;
+    gap: 16px;
+}
+
+.rule-card {
+    padding: 23px 27px;
+    border: 2px solid rgba(16, 42, 67, 0.26);
+    background: rgba(247, 244, 236, 0.78);
+    box-shadow: var(--shadow);
+}
+
+.rule-card.emphasis {
+    border-color: var(--coral);
+    background: rgba(232, 93, 69, 0.11);
+    box-shadow: none;
+}
+
+.rule-card .kicker {
+    color: var(--coral);
+    font-family: "Roboto Mono", monospace;
+    font-size: 16px;
+    letter-spacing: 0.12em;
+}
+
+.rule-card h3 {
+    margin: 8px 0 8px;
+    color: var(--blue);
+    font-size: 29px;
+}
+
+.rule-card p {
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1.42;
+}
+
+.formula-inline {
+    margin-top: 12px;
+    color: var(--ink);
+    font-family: "Roboto Mono", monospace;
+    font-size: 23px;
+    letter-spacing: 0.02em;
+}
+
+.tile-wall-wrap {
+    padding: 25px 25px 21px;
+    border: 2px solid rgba(16, 42, 67, 0.28);
+    background: rgba(219, 229, 255, 0.42);
+    box-shadow: var(--shadow);
+}
+
+.tile-wall-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 18px;
+    margin-bottom: 18px;
+}
+
+.tile-wall-head h3 {
+    color: var(--blue);
+    font-size: 30px;
+}
+
+.tile-wall-head span {
+    color: var(--muted);
+    font-family: "Roboto Mono", monospace;
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+}
+
+.tile-wall {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.tile-row {
+    display: grid;
+    grid-template-columns: repeat(9, 84px);
+    justify-content: space-between;
+    gap: 9px;
+}
+
+.tile-row.honors .wall-item:first-child {
+    grid-column-start: 2;
+}
+
+.wall-item {
+    display: flex;
+    width: 84px;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+}
+
+.wall-tile {
+    position: relative;
+    display: flex;
+    width: 84px;
+    aspect-ratio: 3 / 4;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+    overflow: hidden;
+    border: 2px solid rgba(16, 42, 67, 0.38);
+    background: rgba(247, 244, 236, 0.94);
+    box-shadow: 5px 5px 0 rgba(16, 42, 67, 0.12);
+}
+
+.wall-tile::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5px;
+    background: var(--blue);
+}
+
+.wall-tile .tile-art {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.wall-item .kind {
+    color: var(--muted);
+    font-family: "Roboto Mono", monospace;
+    font-size: 12px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.wall-tile.sou {
+    border-color: rgba(232, 93, 69, 0.62);
+}
+
+.wall-tile.sou::before {
+    background: var(--coral);
+}
+
+
+.wall-tile.pin {
+    border-color: rgba(196, 150, 56, 0.78);
+}
+
+.wall-tile.pin::before {
+    background: var(--gold);
+}
+
+
+.wall-tile.honor {
+    border-color: rgba(16, 42, 67, 0.62);
+    background: rgba(247, 244, 236, 0.98);
+}
+
+.wall-tile.honor::before {
+    background: var(--ink);
+}
+
+
+.tile-wall-note {
+    margin-top: 17px;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1.42;
+}
+
+.parameter-tile-wall {
+    padding: 25px 25px 21px;
+}
+
+.parameter-suit-row {
+    display: grid;
+    grid-template-columns: 82px 1fr;
+    align-items: center;
+    gap: 10px;
+}
+
+.parameter-suit-row .suit-name {
+    color: var(--blue);
+    font-family: "Roboto Mono", monospace;
+    font-size: 16px;
+    letter-spacing: 0.08em;
+    line-height: 1.25;
+    text-transform: uppercase;
+}
+
+.parameter-suit-row .tile-row {
+    grid-template-columns: repeat(9, 68px);
+    justify-content: start;
+    gap: 7px;
+}
+
+.parameter-suit-row .wall-item,
+.parameter-suit-row .wall-tile {
+    width: 68px;
+}
+
+.parameter-suit-row .wall-item .kind {
+    display: none;
+}
+
+.parameter-suit-row .wall-tile {
+    box-shadow: 4px 4px 0 rgba(16, 42, 67, 0.12);
+}
+
+.online-mechanism {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-top: 42px;
+}
+
+.online-mechanism .flow-step {
+    min-height: 194px;
+    padding: 22px 22px;
+}
+
+.online-mechanism .flow-step:not(:last-child)::after {
+    top: 63px;
+}
+
+.online-mechanism .flow-step h3 {
+    margin-top: 12px;
+    font-size: 29px;
+}
+
+.online-mechanism .flow-step p {
+    margin-top: 13px;
+    color: var(--muted);
+    font-size: 19px;
+    line-height: 1.45;
+}
+
+.process-bottom {
+    display: grid;
+    grid-template-columns: 1.18fr 0.82fr;
+    gap: 24px;
+    margin-top: 25px;
+}
+
+.process-bottom .objective-box {
+    min-height: 138px;
+    margin-top: 0;
+    padding: 22px 27px;
+}
+
+.process-bottom .objective-box .formula {
+    margin-top: 10px;
+    font-size: 34px;
+}
+
+.process-bottom .objective-box p {
+    margin-top: 9px;
+    font-size: 19px;
+    line-height: 1.4;
+}
+
+.ratio-card {
+    min-height: 138px;
+    padding: 22px 27px;
+    border: 2px solid var(--coral);
+    background: rgba(232, 93, 69, 0.11);
+}
+
+.ratio-card .kicker {
+    color: var(--coral);
+}
+
+.ratio-formula {
+    margin-top: 12px;
+    color: var(--ink);
+    font-family: "Roboto Mono", monospace;
+    font-size: 30px;
+    letter-spacing: -0.03em;
+}
+
+.ratio-card p {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1.4;
+}
+
+.scope-strip {
+    display: flex;
+    align-items: baseline;
+    gap: 18px;
+    margin-top: 22px;
+    border-top: 2px solid var(--blue);
+    border-bottom: 2px solid var(--blue);
+    padding: 13px 0;
+}
+
+.scope-strip .scope-label {
+    flex: 0 0 auto;
+    color: var(--blue);
+    font-family: "Roboto Mono", monospace;
+    font-size: 16px;
+    letter-spacing: 0.12em;
+}
+
+.scope-strip p {
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1.4;
+}
+
+.param-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 52px;
+}
+
+.param-card {
+    min-height: 170px;
+    padding: 26px 30px;
+    border-left: 7px solid var(--blue);
+    background: rgba(219, 229, 255, 0.56);
+}
+
+.param-card.coral-line { border-left-color: var(--coral); background: rgba(232, 93, 69, 0.1); }
+.param-card.gold-line { border-left-color: var(--gold); background: rgba(196, 150, 56, 0.12); }
+
+.param-card .label {
+    color: var(--muted);
+    font-family: "Roboto Mono", monospace;
+    font-size: 17px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.param-card .value {
+    margin-top: 12px;
+    color: var(--ink);
+    font-family: "Noto Serif SC", Georgia, serif;
+    font-size: 42px;
+}
+
+.online-flow {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-top: 74px;
+}
+
+.flow-step {
+    position: relative;
+    min-height: 280px;
+    padding: 25px 23px;
+    border: 2px solid rgba(16, 42, 67, 0.24);
+    background: rgba(247, 244, 236, 0.76);
+}
+
+.flow-step:not(:last-child)::after {
+    content: "→";
+    position: absolute;
+    right: -45px;
+    top: 96px;
+    color: var(--coral);
+    font-family: Georgia, serif;
+    font-size: 50px;
+}
+
+.flow-step .num {
+    color: var(--coral);
+    font-family: "Roboto Mono", monospace;
+    font-size: 20px;
+}
+
+.flow-step h3 {
+    margin: 30px 0 15px;
+    color: var(--blue);
+    font-size: 30px;
+}
+
+.flow-step p {
+    color: var(--muted);
+    font-size: 22px;
+    line-height: 1.52;
+}
+
+.objective-box {
+    margin-top: 64px;
+    padding: 42px 50px;
+    border: 2px solid var(--blue);
+    background: rgba(219, 229, 255, 0.42);
+    box-shadow: var(--shadow);
+}
+
+.objective-box .formula {
+    font-size: 54px;
+}
+
+.objective-box p {
+    margin-top: 18px;
+    color: var(--muted);
+    font-size: 24px;
+}
+
+.range-map {
+    position: relative;
+    margin-top: 86px;
+    padding: 0 12px 78px;
+}
+
+.range-line {
+    display: flex;
+    height: 116px;
+    border: 3px solid var(--ink);
+}
+
+.range-segment {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    border-right: 2px solid var(--ink);
+    color: var(--ink);
+    font-size: 24px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.range-segment:last-child { border-right: 0; }
+.range-segment.s1 { flex: 1; background: #dceee3; }
+.range-segment.s2 { flex: 1.2; background: #dce5ff; }
+.range-segment.s3 { flex: 1.25; background: #f7d9cf; }
+.range-segment.s4 { flex: 2.4; background: #f4ead0; }
+.range-segment.s5 { flex: 1.25; background: #e0dce9; }
+
+.range-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 18px;
+    color: var(--muted);
+    font-family: "Roboto Mono", monospace;
+    font-size: 18px;
+}
+
+.range-note {
+    position: absolute;
+    top: 154px;
+    color: var(--muted);
+    font-size: 21px;
+}
+
+.range-note.n1 { left: 5%; }
+.range-note.n2 { left: 24%; }
+.range-note.n3 { left: 43%; }
+.range-note.n4 { left: 73%; }
+
+.result-table {
+    margin-top: 46px;
+    border-top: 3px solid var(--ink);
+}
+
+.result-row {
+    display: grid;
+    grid-template-columns: 1.2fr 1.2fr 2.5fr;
+    gap: 18px;
+    min-height: 76px;
+    align-items: center;
+    border-bottom: 1px solid rgba(16, 42, 67, 0.24);
+    padding: 14px 18px;
+    font-size: 22px;
+}
+
+.result-row.header {
+    min-height: 58px;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: "Roboto Mono", monospace;
+    font-size: 16px;
+    letter-spacing: 0.08em;
+}
+
+.result-row .region { color: var(--blue); font-weight: 700; }
+.result-row .status { color: var(--coral); font-weight: 700; }
+.result-row .detail { color: var(--muted); }
+
+.number-hero {
+    display: flex;
+    align-items: baseline;
+    gap: 22px;
+    margin-top: 66px;
+}
+
+.number-hero .big {
+    color: var(--coral);
+    font-family: "Roboto Mono", monospace;
+    font-size: 142px;
+    font-weight: 600;
+    line-height: 0.9;
+}
+
+.number-hero .unit {
+    color: var(--ink);
+    font-family: "Noto Serif SC", Georgia, serif;
+    font-size: 42px;
+}
+
+.proof-flow {
+    display: grid;
+    grid-template-columns: 1fr 0.3fr 1fr 0.3fr 1fr;
+    gap: 18px;
+    align-items: center;
+    margin-top: 78px;
+}
+
+.proof-node {
+    min-height: 220px;
+    padding: 28px;
+    border: 2px solid var(--blue);
+    background: rgba(219, 229, 255, 0.48);
+}
+
+.proof-node.coral-node {
+    border-color: var(--coral);
+    background: rgba(232, 93, 69, 0.12);
+}
+
+.proof-node h3 {
+    color: var(--blue);
+    font-size: 32px;
+}
+
+.proof-node p {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 22px;
+    line-height: 1.52;
+}
+
+.proof-arrow {
+    color: var(--coral);
+    font-family: Georgia, serif;
+    font-size: 58px;
+    text-align: center;
+}
+
+.block-visual {
+    display: flex;
+    align-items: end;
+    gap: 10px;
+    height: 236px;
+    margin-top: 36px;
+    padding: 24px 26px;
+    border-bottom: 3px solid var(--blue);
+    background: rgba(219, 229, 255, 0.42);
+}
+
+.block-column {
+    width: 72px;
+    border: 2px solid var(--ink);
+    background: var(--paper-deep);
+}
+
+.block-column:nth-child(1) { height: 124px; }
+.block-column:nth-child(2) { height: 176px; }
+.block-column:nth-child(3) { height: 92px; }
+.block-column:nth-child(4) { height: 146px; }
+.block-column:nth-child(5) { height: 114px; }
+
+.block-column span {
+    display: block;
+    margin-top: -34px;
+    color: var(--blue);
+    font-family: "Roboto Mono", monospace;
+    font-size: 18px;
+    text-align: center;
+}
+
+.block-caption {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 20px;
+}
+
+.sequence-line {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 32px;
+    color: var(--ink);
+    font-family: "Roboto Mono", monospace;
+    font-size: 26px;
+}
+
+.sequence-line .seq {
+    padding: 12px 18px;
+    border: 2px solid var(--blue);
+    background: rgba(219, 229, 255, 0.5);
+}
+
+.sequence-line .arrow {
+    color: var(--coral);
+    font-size: 36px;
+}
+
+.cut-diagram {
+    position: relative;
+    height: 300px;
+    margin-top: 44px;
+    padding: 40px 42px;
+    border: 2px solid rgba(16, 42, 67, 0.28);
+    background: rgba(247, 244, 236, 0.74);
+}
+
+.cut-nodes {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 62px;
+}
+
+.cut-node {
+    width: 88px;
+    height: 88px;
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    background: var(--paper-deep);
+    color: var(--ink);
+    font-family: "Roboto Mono", monospace;
+    font-size: 24px;
+    line-height: 82px;
+    text-align: center;
+}
+
+.cut-node.central {
+    border-color: var(--coral);
+    background: var(--coral-soft);
+}
+
+.cut-link {
+    flex: 1;
+    height: 3px;
+    background: var(--blue);
+}
+
+.cut-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 20px;
+    color: var(--muted);
+    font-size: 18px;
+}
+
+.residual-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+    margin-top: 50px;
+}
+
+.residual-card {
+    min-height: 250px;
+    padding: 30px;
+    border: 2px solid rgba(16, 42, 67, 0.26);
+    background: rgba(247, 244, 236, 0.75);
+}
+
+.residual-card h3 {
+    color: var(--blue);
+    font-size: 30px;
+}
+
+.residual-card p {
+    margin-top: 20px;
+    color: var(--muted);
+    font-size: 23px;
+    line-height: 1.55;
+}
+
+.exception {
+    margin-top: 24px;
+    padding: 18px 24px;
+    border-left: 8px solid var(--coral);
+    background: rgba(232, 93, 69, 0.12);
+    color: var(--ink-soft);
+    font-size: 22px;
+    line-height: 1.5;
+}
+
+.comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 44px;
+}
+
+.comparison-card {
+    min-height: 226px;
+    padding: 30px;
+    border: 2px solid var(--blue);
+    background: rgba(219, 229, 255, 0.45);
+}
+
+.comparison-card.highlight {
+    border-color: var(--coral);
+    background: rgba(232, 93, 69, 0.12);
+}
+
+.comparison-card h3 {
+    color: var(--blue);
+    font-size: 28px;
+}
+
+.comparison-card.highlight h3 { color: var(--coral); }
+
+.comparison-card .formula {
+    margin-top: 22px;
+    font-size: 38px;
+}
+
+.algo-steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 18px;
+    margin-top: 62px;
+}
+
+.algo-step {
+    min-height: 260px;
+    padding: 24px;
+    border-top: 8px solid var(--blue);
+    background: rgba(219, 229, 255, 0.46);
+}
+
+.algo-step:nth-child(3) { border-top-color: var(--coral); background: rgba(232, 93, 69, 0.12); }
+
+.algo-step .num {
+    color: var(--coral);
+    font-family: "Roboto Mono", monospace;
+    font-size: 18px;
+}
+
+.algo-step h3 {
+    margin: 28px 0 12px;
+    color: var(--blue);
+    font-size: 27px;
+}
+
+.algo-step p {
+    color: var(--muted);
+    font-size: 21px;
+    line-height: 1.5;
+}
+
+.case-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    margin-top: 66px;
+}
+
+.case-card {
+    min-height: 328px;
+    padding: 32px;
+    border: 2px solid var(--blue);
+    background: rgba(219, 229, 255, 0.46);
+}
+
+.case-card.c2 {
+    border-color: var(--coral);
+    background: rgba(232, 93, 69, 0.12);
+}
+
+.case-card h3 {
+    color: var(--blue);
+    font-size: 31px;
+}
+
+.case-card.c2 h3 { color: var(--coral); }
+
+.case-card .formula {
+    margin-top: 32px;
+    font-size: 38px;
+}
+
+.case-card p {
+    margin-top: 24px;
+    color: var(--muted);
+    font-size: 22px;
+    line-height: 1.55;
+}
+
+.terminal {
+    margin-top: 68px;
+    padding: 34px 42px;
+    border: 3px solid var(--coral);
+    background: rgba(232, 93, 69, 0.13);
+    box-shadow: 14px 14px 0 rgba(16, 42, 67, 0.14);
+}
+
+.terminal .formula {
+    font-size: 52px;
+}
+
+.terminal p {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 23px;
+}
+
+.truth-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 34px;
+    margin-top: 58px;
+}
+
+.truth-card {
+    min-height: 260px;
+    padding: 32px;
+    border: 2px solid var(--blue);
+    background: rgba(219, 229, 255, 0.46);
+}
+
+.truth-card.warn {
+    border-color: var(--coral);
+    background: rgba(232, 93, 69, 0.12);
+}
+
+.truth-card h3 {
+    color: var(--blue);
+    font-size: 30px;
+}
+
+.truth-card.warn h3 { color: var(--coral); }
+
+.truth-card p {
+    margin-top: 19px;
+    color: var(--muted);
+    font-size: 23px;
+    line-height: 1.55;
+}
+
+.real-params {
+    display: flex;
+    align-items: center;
+    gap: 54px;
+    margin-top: 66px;
+}
+
+.real-params .big {
+    color: var(--coral);
+    font-family: "Roboto Mono", monospace;
+    font-size: 128px;
+    line-height: 0.9;
+}
+
+.real-params .side {
+    color: var(--muted);
+    font-size: 25px;
+    line-height: 1.6;
+}
+
+.bound-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 26px;
+    margin-top: 52px;
+}
+
+.bound {
+    min-height: 186px;
+    padding: 28px 32px;
+    border-left: 8px solid var(--coral);
+    background: rgba(232, 93, 69, 0.13);
+}
+
+.bound.blue-bound {
+    border-left-color: var(--blue);
+    background: rgba(219, 229, 255, 0.52);
+}
+
+.bound .label {
+    color: var(--muted);
+    font-family: "Roboto Mono", monospace;
+    font-size: 17px;
+    letter-spacing: 0.1em;
+}
+
+.bound .value {
+    margin-top: 15px;
+    color: var(--ink);
+    font-family: "Noto Serif SC", Georgia, serif;
+    font-size: 42px;
+}
+
+.random-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 22px;
+    margin-top: 58px;
+}
+
+.random-card {
+    min-height: 286px;
+    padding: 28px;
+    border-top: 8px solid var(--blue);
+    background: rgba(219, 229, 255, 0.46);
+}
+
+.random-card:nth-child(2) { border-top-color: var(--coral); background: rgba(232, 93, 69, 0.12); }
+.random-card:nth-child(3) { border-top-color: var(--gold); background: rgba(196, 150, 56, 0.13); }
+
+.random-card h3 {
+    color: var(--blue);
+    font-size: 29px;
+}
+
+.random-card:nth-child(2) h3 { color: var(--coral); }
+.random-card:nth-child(3) h3 { color: var(--gold); }
+
+.random-card .formula {
+    margin-top: 24px;
+    font-size: 34px;
+}
+
+.random-card p {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 21px;
+    line-height: 1.5;
+}
+
+.roadmap {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 52px;
+    margin-top: 60px;
+}
+
+.roadmap-list {
+    display: grid;
+    gap: 15px;
+}
+
+.roadmap-item {
+    display: grid;
+    grid-template-columns: 68px 1fr;
+    gap: 18px;
+    align-items: center;
+    min-height: 84px;
+    border-bottom: 1px solid rgba(16, 42, 67, 0.25);
+    color: var(--muted);
+    font-size: 23px;
+    line-height: 1.35;
+}
+
+.roadmap-item .num {
+    color: var(--coral);
+    font-family: "Roboto Mono", monospace;
+    font-size: 23px;
+}
+
+.roadmap-box {
+    min-height: 330px;
+    padding: 34px;
+    border: 3px solid var(--blue);
+    background: rgba(219, 229, 255, 0.5);
+    box-shadow: var(--shadow);
+}
+
+.roadmap-box h3 {
+    color: var(--blue);
+    font-size: 34px;
+}
+
+.roadmap-box p {
+    margin-top: 22px;
+    color: var(--muted);
+    font-size: 23px;
+    line-height: 1.58;
+}
+
+.edit-hotzone {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 82px;
+    height: 82px;
+    z-index: 10000;
+    cursor: pointer;
+}
+
+.edit-toggle {
+    position: fixed;
+    top: 17px;
+    left: 17px;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgba(16, 42, 67, 0.28);
+    border-radius: 50%;
+    background: rgba(247, 244, 236, 0.92);
+    color: var(--blue);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+    z-index: 10001;
+}
+
+.edit-toggle.show,
+.edit-toggle.active {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.edit-panel {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    display: none;
+    gap: 8px;
+    z-index: 10000;
+    padding: 10px;
+    border: 1px solid rgba(16, 42, 67, 0.28);
+    background: rgba(247, 244, 236, 0.96);
+    box-shadow: 0 12px 30px rgba(16, 42, 67, 0.16);
+}
+
+.edit-panel.active {
+    display: flex;
+}
+
+.edit-panel button {
+    border: 1px solid rgba(16, 42, 67, 0.25);
+    padding: 8px 12px;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+    font-family: "Roboto Mono", monospace;
+    font-size: 13px;
+}
+
+.edit-panel button:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+}
+
+.edit-mode [data-editable] {
+    outline: 2px dashed rgba(232, 93, 69, 0.66);
+    outline-offset: 5px;
+}
+
+.deck-ui {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    z-index: 1000;
+    transform: translateX(-50%);
+    color: rgba(247, 244, 236, 0.84);
+    font-family: "Roboto Mono", monospace;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.24);
+}
+
+.progress-track {
+    width: 188px;
+    height: 4px;
+    overflow: hidden;
+    background: rgba(16, 42, 67, 0.18);
+}
+
+.progress-fill {
+    width: 0;
+    height: 100%;
+    background: var(--coral);
+    transition: width 0.35s ease;
+}
+
+.slide-no {
+    min-width: 68px;
+}
+
+.active .reveal,
+.visible .reveal {
+    animation: none;
+}
+
+@keyframes hero-enter {
+    from { opacity: 0; transform: translateY(26px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes diagram-enter {
+    from { opacity: 0; transform: scale(0.88) rotate(-4deg); }
+    to { opacity: 1; transform: scale(1) rotate(0); }
+}
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<section class="slide title-slide active visible" aria-label="标题页">
+    <div class="topbar"><div class="left"><span>ONLINE ALGORITHM</span><span class="rule"></span></div><div class="right"><span>RESEARCH PRE / 01</span></div></div>
+    <div class="hero-title">
+        <div class="eyebrow reveal" data-editable data-edit-id="s01-eyebrow">课堂研究进展</div>
+        <h1 class="reveal" data-editable data-edit-id="s01-title">参数化单人麻将<br>在线面子保留问题</h1>
+        <p class="lede reveal" data-editable data-edit-id="s01-lede">在不知道未来牌序的情况下，如何把有限的手牌容量留给真正有价值的面子？</p>
+        <div class="meta reveal"><span class="tag">DETERMINISTIC</span><span class="tag">RANDOMIZED</span><span class="tag">LOOKAHEAD</span></div>
+    </div>
+    <div class="hero-diagram reveal" aria-hidden="true"><div class="hero-axis-h"></div><div class="hero-axis-v"></div><div class="tile t1"><img class="tile-art" src="assets/mahjong-tiles/Man1.svg" alt=""></div><div class="tile t2"><img class="tile-art" src="assets/mahjong-tiles/Sou3.svg" alt=""></div><div class="tile t3"><img class="tile-art" src="assets/mahjong-tiles/Pin5.svg" alt=""></div><div class="tile t4"><img class="tile-art" src="assets/mahjong-tiles/Ton.svg" alt=""></div><div class="tile t5"><img class="tile-art" src="assets/mahjong-tiles/Haku.svg" alt=""></div></div>
+    <div class="footer"><span>参数化在线算法 · 面子保留 · 竞争比</span><span>2026</span></div>
+</section>
+
+<section class="slide" aria-label="现实麻将牌种与基本规则">
+    <div class="topbar"><div class="left"><span>01 / CONTEXT</span><span class="rule"></span></div><div class="right"><span>REAL MAHJONG</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="s-context-title">先来看麻将牌和规则</h2><span class="slide-label">RULES BEFORE MODEL</span></div>
+    <div class="real-mahjong-grid">
+        <div class="rule-stack">
+            <div class="rule-card reveal"><div class="kicker">SUITS / 27 TYPES</div><h3>三种数字牌</h3><p>万、索、饼三种花色；每种从 1 到 9，共 27 种牌型。</p></div>
+            <div class="rule-card reveal"><div class="kicker">HONORS / 7 TYPES</div><h3>七种字牌</h3><p>东、南、西、北、中、发、白。字牌没有顺子关系，但可以组成刻子。</p></div>
+            <div class="rule-card reveal"><div class="kicker">LEGAL MELDS</div><h3>顺子与刻子</h3><p>同花色连续三张是顺子；同一种牌型的三张是刻子。每个面子占用三张牌。</p></div>
+            <div class="rule-card emphasis reveal"><div class="kicker">WINNING HAND</div><div class="formula-inline">4 组面子 + 1 对雀头</div><p>基本胡牌结构：四组顺子或刻子，加上一对相同牌的雀头。</p></div>
+        </div>
+        <div class="tile-wall-wrap reveal">
+            <div class="tile-wall-head"><h3>一张代表牌 = 一个牌型</h3><span>34 TYPES / ×4 COPIES</span></div>
+            <div class="tile-wall">
+                <div class="tile-row wan" aria-label="万牌">
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man1.svg" alt="1 万"></div><span class="kind">1 万</span></div>
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man2.svg" alt="2 万"></div><span class="kind">2 万</span></div>
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man3.svg" alt="3 万"></div><span class="kind">3 万</span></div>
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man4.svg" alt="4 万"></div><span class="kind">4 万</span></div>
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man5.svg" alt="5 万"></div><span class="kind">5 万</span></div>
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man6.svg" alt="6 万"></div><span class="kind">6 万</span></div>
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man7.svg" alt="7 万"></div><span class="kind">7 万</span></div>
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man8.svg" alt="8 万"></div><span class="kind">8 万</span></div>
+                    <div class="wall-item"><div class="wall-tile wan"><img class="tile-art" src="assets/mahjong-tiles/Man9.svg" alt="9 万"></div><span class="kind">9 万</span></div>
+                </div>
+                <div class="tile-row sou" aria-label="索牌">
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou1.svg" alt="1 索"></div><span class="kind">1 索</span></div>
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou2.svg" alt="2 索"></div><span class="kind">2 索</span></div>
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou3.svg" alt="3 索"></div><span class="kind">3 索</span></div>
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou4.svg" alt="4 索"></div><span class="kind">4 索</span></div>
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou5.svg" alt="5 索"></div><span class="kind">5 索</span></div>
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou6.svg" alt="6 索"></div><span class="kind">6 索</span></div>
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou7.svg" alt="7 索"></div><span class="kind">7 索</span></div>
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou8.svg" alt="8 索"></div><span class="kind">8 索</span></div>
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou9.svg" alt="9 索"></div><span class="kind">9 索</span></div>
+                </div>
+                <div class="tile-row pin" aria-label="饼牌">
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin1.svg" alt="1 饼"></div><span class="kind">1 饼</span></div>
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin2.svg" alt="2 饼"></div><span class="kind">2 饼</span></div>
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin3.svg" alt="3 饼"></div><span class="kind">3 饼</span></div>
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin4.svg" alt="4 饼"></div><span class="kind">4 饼</span></div>
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin5.svg" alt="5 饼"></div><span class="kind">5 饼</span></div>
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin6.svg" alt="6 饼"></div><span class="kind">6 饼</span></div>
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin7.svg" alt="7 饼"></div><span class="kind">7 饼</span></div>
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin8.svg" alt="8 饼"></div><span class="kind">8 饼</span></div>
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin9.svg" alt="9 饼"></div><span class="kind">9 饼</span></div>
+                </div>
+                <div class="tile-row honors" aria-label="字牌">
+                    <div class="wall-item"><div class="wall-tile honor"><img class="tile-art" src="assets/mahjong-tiles/Ton.svg" alt="东"></div><span class="kind">东</span></div>
+                    <div class="wall-item"><div class="wall-tile honor"><img class="tile-art" src="assets/mahjong-tiles/Nan.svg" alt="南"></div><span class="kind">南</span></div>
+                    <div class="wall-item"><div class="wall-tile honor"><img class="tile-art" src="assets/mahjong-tiles/Shaa.svg" alt="西"></div><span class="kind">西</span></div>
+                    <div class="wall-item"><div class="wall-tile honor"><img class="tile-art" src="assets/mahjong-tiles/Pei.svg" alt="北"></div><span class="kind">北</span></div>
+                    <div class="wall-item"><div class="wall-tile honor"><img class="tile-art" src="assets/mahjong-tiles/Chun.svg" alt="中"></div><span class="kind">中</span></div>
+                    <div class="wall-item"><div class="wall-tile honor"><img class="tile-art" src="assets/mahjong-tiles/Hatsu.svg" alt="发"></div><span class="kind">发</span></div>
+                    <div class="wall-item"><div class="wall-tile honor"><img class="tile-art" src="assets/mahjong-tiles/Haku.svg" alt="白"></div><span class="kind">白</span></div>
+                </div>
+            </div>
+            <p class="tile-wall-note">三种数字花色各 9 张牌型，加上 7 种字牌，正好组成 34 种牌型；本页使用公开领域 SVG 牌面排出完整的牌种结构。</p>
+        </div>
+    </div>
+    <div class="footer"><span>先认识现实牌堆，再进入参数化在线模型</span><span>02 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="在线过程与优化目标">
+    <div class="topbar"><div class="left"><span>01 / QUESTION</span><span class="rule"></span></div><div class="right"><span>ONLINE MODEL</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="s03-online-title">摸牌、弃牌：在线序列如何到达？</h2><span class="slide-label">DRAW / DISCARD / COMPARE</span></div>
+    <p class="lede reveal" data-editable data-edit-id="s03-online-lede">牌不是一次性全部公开，而是按序列逐张摸入；算法只能根据当前手牌决定保留谁、弃掉谁。</p>
+    <div class="online-mechanism">
+        <div class="flow-step reveal"><div class="num">01 / DRAW</div><h3>摸牌</h3><p>第 t 步输入牌 x<sub>t</sub> 到达，未来牌仍然不可见。</p></div>
+        <div class="flow-step reveal"><div class="num">02 / OBSERVE</div><h3>暂时加入</h3><p>把新牌加入当前手牌，得到候选集合 G<sub>t</sub>。</p></div>
+        <div class="flow-step reveal"><div class="num">03 / CAPACITY</div><h3>检查容量</h3><p>若 |G<sub>t</sub>| ≤ B，继续保留；若超出容量，就必须处理溢出。</p></div>
+        <div class="flow-step reveal"><div class="num">04 / DISCARD</div><h3>弃牌</h3><p>只能丢掉一张；弃掉后不可取回，形成新的手牌 H<sub>t</sub>。</p></div>
+    </div>
+    <div class="process-bottom">
+        <div class="objective-box reveal"><div class="kicker">OPTIMIZATION TARGET</div><div class="formula">最大化最终不相交面子数</div><p>只看输入结束时的最终手牌，不把中途形成但后来被拆掉的面子算作收益。</p></div>
+        <div class="ratio-card reveal"><div class="kicker">COMPETITIVE RATIO</div><div class="ratio-formula">ALG(σ) ≥ OPT(σ) / ρ</div><p>对所有合法输入成立；ρ 越小，在线算法越接近离线最优。</p></div>
+    </div>
+    <div class="scope-strip reveal"><span class="scope-label">SCOPE</span><p>纳入：有限牌型、四张库存、手牌容量与前瞻；暂不纳入：雀头、番种、吃碰杠、多玩家互动。</p></div>
+    <div class="footer"><span>逐张到达的未知未来，决定了在线保留的难度</span><span>03 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="核心问题">
+    <div class="topbar"><div class="left"><span>01 / QUESTION</span><span class="rule"></span></div><div class="right"><span>WHY ONLINE?</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="s02-title">一手牌，究竟该为谁留下位置？</h2><span class="slide-label">THE CENTRAL TENSION</span></div>
+    <div class="body-grid">
+        <div class="reveal"><p class="lede" data-editable data-edit-id="s02-lede">每次只能看到当前到达的牌。保留一张牌，意味着放弃一个未来可能出现的面子。</p><div class="objective-box"><div class="formula">未知未来 + 有限容量 → 在线决策</div><p>研究目标：让最终手牌中的最大不相交面子数尽可能接近知道全序列的离线最优。</p></div></div>
+        <div class="card soft reveal" style="padding:34px; min-height:390px;"><div class="flow-step" style="border:0; background:transparent; min-height:0; padding:0;"><div class="num">INPUT STREAM</div><h3>牌逐张到达</h3><div class="meld-tiles"><div class="meld-tile">1</div><div class="meld-tile">2</div><div class="meld-tile active">3</div><div class="meld-tile">?</div></div><p>窗口之外的未来牌不会给算法任何提示。</p></div></div>
+    </div>
+    <div class="footer"><span>问题不是“怎么胡牌”，而是“怎么保留资源”</span><span>04 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="合法面子">
+    <div class="topbar"><div class="left"><span>01 / QUESTION</span><span class="rule"></span></div><div class="right"><span>LEGAL MELDS</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="s04-title">两个局部结构：刻子与顺子</h2><span class="slide-label">LOCAL PATTERNS</span></div>
+    <div class="split">
+        <div class="card meld-card reveal"><h3>刻子 / triplet</h3><div class="meld-tiles"><div class="meld-tile active">3</div><div class="meld-tile active">3</div><div class="meld-tile active">3</div></div><p>同一种牌型的三张副本。四张库存意味着第四张不会直接增加一个新的刻子。</p></div>
+        <div class="card meld-card reveal"><h3>顺子 / sequence</h3><div class="meld-tiles"><div class="meld-tile">2</div><div class="meld-tile active">3</div><div class="meld-tile">4</div></div><p>同一花色中连续三个牌型各一张。不同花色之间不能组成顺子。</p></div>
+    </div>
+    <div class="formula-box reveal" style="margin-top:50px;"><div class="formula">面子 = 3 张实际牌；同一张牌不能同时服务两个面子</div></div>
+    <div class="footer"><span>局部模板决定了所有后续的容量与证明结构</span><span>05 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="统一模型">
+    <div class="topbar"><div class="left"><span>01 / QUESTION</span><span class="rule"></span></div><div class="right"><span>MODEL</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="s05-title">统一模型：<span style="color:var(--blue)">Tile(r,q)</span></h2><span class="slide-label">FOUR-COPY LIMIT</span></div>
+    <div class="param-grid">
+        <div class="param-card reveal"><div class="label">three suits</div><div class="value">T = 3r</div><p class="small">每种花色有有序牌型 1,…,r。</p></div>
+        <div class="param-card coral-line reveal"><div class="label">hand capacity</div><div class="value">B = 3q</div><p class="small">容量按三张面子为单位参数化。</p></div>
+        <div class="param-card gold-line reveal"><div class="label">inventory</div><div class="value">count(τ) ≤ 4</div><p class="small">每种牌型最多出现四次。</p></div>
+        <div class="param-card reveal"><div class="label">density</div><div class="value">λ = r / q</div><p class="small">牌型空间相对于容量的密度。</p></div>
+    </div>
+    <div class="objective-box reveal"><div class="formula">Tile(r,q,h) ：牌型有限 · 容量有限 · 前瞻长度 h</div><p>本次主线先聚焦无前瞻基线 h=0；前瞻只在结尾作为研究边界讨论。</p></div>
+    <div class="footer"><span>主模型：有限牌型 + 四张限制 + 纯乘法竞争比</span><span>06 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="在线过程">
+    <div class="topbar"><div class="left"><span>01 / QUESTION</span><span class="rule"></span></div><div class="right"><span>ONLINE PROCESS</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="s06-title">每次到牌，都要在容量边界上做决定</h2><span class="slide-label">NO RETRIEVAL</span></div>
+    <div class="online-flow">
+        <div class="flow-step reveal"><div class="num">01</div><h3>到牌</h3><p>当前牌 x<sub>t</sub> 到达，未来仍不可见。</p></div>
+        <div class="flow-step reveal"><div class="num">02</div><h3>暂时加入</h3><p>形成 G<sub>t</sub> = H<sub>t−1</sub> ∪ {x<sub>t</sub>}。</p></div>
+        <div class="flow-step reveal"><div class="num">03</div><h3>溢出丢弃</h3><p>若 |G<sub>t</sub>| = B+1，必须丢一张实际牌。</p></div>
+        <div class="flow-step reveal"><div class="num">04</div><h3>最终收益</h3><p>只统计输入结束时 H<sub>N</sub> 中的最大面子数。</p></div>
+    </div>
+    <div class="formula-box reveal" style="margin-top:54px;"><div class="formula">被丢弃的牌不可取回；过程中的临时面子不计入最终收益</div></div>
+    <div class="footer"><span>饱和型算法：手牌未满时不主动丢牌</span><span>07 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="竞争比定义">
+    <div class="topbar"><div class="left"><span>01 / QUESTION</span><span class="rule"></span></div><div class="right"><span>OBJECTIVE</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="s07-title">目标：在线收益接近离线最优</h2><span class="slide-label">ALG VS OPT</span></div>
+    <div class="proof-flow">
+        <div class="proof-node reveal"><h3>在线算法</h3><p>只看当前到牌与当前手牌，输出最终 H<sub>N</sub>。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node coral-node reveal"><h3>收益</h3><p class="formula" style="font-size:40px; margin-top:24px;">ALG = M(H<sub>N</sub>)</p></div>
+        <div class="proof-arrow reveal">↔</div>
+        <div class="proof-node reveal"><h3>离线最优</h3><p>知道完整输入，但仍遵守同样的容量和不可取回规则。</p></div>
+    </div>
+    <div class="objective-box reveal"><div class="formula">ALG(σ) ≥ OPT(σ) / ρ</div><p>ρ 越小越好。本文主线采用纯乘法定义，不把加性常数藏在结论里。</p></div>
+    <div class="footer"><span>证明的核心：逐步耦合在线与离线，而不是只看最后一手牌</span><span>08 / 31</span></div>
+</section>
+
+<section class="chapter-slide slide" aria-label="现实麻将参数点">
+    <div class="topbar"><div class="left"><span>02 / REALITY CHECK</span><span class="rule"></span></div><div class="right"><span>FROM THE REAL WORLD</span></div></div>
+    <div class="section-copy"><div class="eyebrow" style="color:var(--coral)">先从真实牌堆出发</div><h2 class="reveal" data-editable data-edit-id="r08-reality-title">现实麻将先告诉我们：参数并不总在安全区</h2><p class="reveal" data-editable data-edit-id="r08-reality-copy">把标准麻将的数牌部分压缩成研究模型，得到一个很具体的参数点：r=9、q=4。先看清这个点为什么危险，再解释为什么后面的竞争比必须按 λ 分界。</p></div>
+    <div class="section-number">02</div>
+    <div class="footer"><span>REAL-WORLD INSTANCE → DETERMINISTIC BOUNDARY</span><span>09 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="现实麻将参数点">
+    <div class="topbar"><div class="left"><span>02 / REALITY CHECK</span><span class="rule"></span></div><div class="right"><span>REALISTIC INSTANCE</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r09-parameter-title">现实麻将的数牌部分：r = 9，q = 4</h2><span class="slide-label">27 TYPES / 12 SLOTS</span></div>
+    <div class="body-grid" style="margin-top:42px;">
+        <div>
+            <p class="lede">三种数字花色各有 1–9 九个牌型；在本模型里，这正好给出一个可计算的现实参数点。</p>
+            <div class="param-grid" style="margin-top:30px;">
+                <div class="param-card"><div class="label">TILE TYPES</div><div class="value">T = 3r = 27</div></div>
+                <div class="param-card coral-line"><div class="label">CAPACITY</div><div class="value">B = 3q = 12</div></div>
+                <div class="param-card gold-line"><div class="label">DENSITY</div><div class="value">λ = r/q = 9/4</div></div>
+                <div class="param-card"><div class="label">NO-SEQUENCE SUPPORT</div><div class="value">A<sub>9</sub> = 18</div></div>
+            </div>
+            <div class="scope-strip" style="margin-top:26px;"><span class="scope-label">ABSTRACTION</span><p>r 只数三种花色的数牌型；7 种字牌不进入 Tile(r,q) 的主抽象。q=4 表示四个三张面子槽位，不是每种牌的副本数。</p></div>
+        </div>
+        <div class="tile-wall-wrap parameter-tile-wall reveal">
+            <div class="tile-wall-head"><h3>三种数字花色</h3><span>3 × 9 = 27 TYPES</span></div>
+            <div class="tile-wall">
+                <div class="parameter-suit-row"><span class="suit-name">万 / MAN</span><div class="tile-row">
+                    <div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man1.svg" alt="1 万"></div></div><div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man2.svg" alt="2 万"></div></div><div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man3.svg" alt="3 万"></div></div><div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man4.svg" alt="4 万"></div></div><div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man5.svg" alt="5 万"></div></div><div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man6.svg" alt="6 万"></div></div><div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man7.svg" alt="7 万"></div></div><div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man8.svg" alt="8 万"></div></div><div class="wall-item"><div class="wall-tile"><img class="tile-art" src="assets/mahjong-tiles/Man9.svg" alt="9 万"></div></div>
+                </div></div>
+                <div class="parameter-suit-row"><span class="suit-name">索 / SOU</span><div class="tile-row">
+                    <div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou1.svg" alt="1 索"></div></div><div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou2.svg" alt="2 索"></div></div><div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou3.svg" alt="3 索"></div></div><div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou4.svg" alt="4 索"></div></div><div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou5.svg" alt="5 索"></div></div><div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou6.svg" alt="6 索"></div></div><div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou7.svg" alt="7 索"></div></div><div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou8.svg" alt="8 索"></div></div><div class="wall-item"><div class="wall-tile sou"><img class="tile-art" src="assets/mahjong-tiles/Sou9.svg" alt="9 索"></div></div>
+                </div></div>
+                <div class="parameter-suit-row"><span class="suit-name">饼 / PIN</span><div class="tile-row">
+                    <div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin1.svg" alt="1 饼"></div></div><div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin2.svg" alt="2 饼"></div></div><div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin3.svg" alt="3 饼"></div></div><div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin4.svg" alt="4 饼"></div></div><div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin5.svg" alt="5 饼"></div></div><div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin6.svg" alt="6 饼"></div></div><div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin7.svg" alt="7 饼"></div></div><div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin8.svg" alt="8 饼"></div></div><div class="wall-item"><div class="wall-tile pin"><img class="tile-art" src="assets/mahjong-tiles/Pin9.svg" alt="9 饼"></div></div>
+                </div></div>
+            </div>
+            <p class="tile-wall-note">这里展示的是 27 种“牌型”，不是把每种牌的四张实体副本全部画出。</p>
+        </div>
+    </div>
+    <div class="footer"><span>先把现实牌堆压缩成可分析的参数点</span><span>10 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="确定性攻击构造">
+    <div class="topbar"><div class="left"><span>02 / REALITY CHECK</span><span class="rule"></span></div><div class="right"><span>ADVERSARIAL LOWER BOUND</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r10-attack-title">为什么所有确定性算法都会遇到攻击？</h2><span class="slide-label">NO LOOKAHEAD</span></div>
+    <div class="proof-flow" style="margin-top:58px;">
+        <div class="proof-node reveal"><div class="num">PHASE 1 / SUPPORT</div><h3>先选 18 种牌型</h3><p>每个花色取 {1,2,4,5,7,8}，三种花色合计 A<sub>9</sub>=18；支持集没有连续三张。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node coral-node reveal"><div class="num">PHASE 1 / CAPACITY</div><h3>先来 36 张</h3><p>每种牌型先出现两次。因为 2A<sub>9</sub>=36 &gt; B=12，算法必然丢掉某个类型的一张牌。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node reveal"><div class="num">PHASE 2 / ADAPT</div><h3>再补 τ 的第 3 张</h3><p>对手观察被丢掉的类型 τ，再输入一张 τ；这一步只依赖确定性行为，不需要预知随机结果。</p></div>
+    </div>
+    <div class="objective-box reveal" style="margin-top:42px; border-color:var(--coral);"><div class="formula" style="color:var(--coral);">ALG = 0, &nbsp; OPT ≥ 1 &nbsp; ⇒ &nbsp; ρ<sub>det</sub><sup>*</sup>(9,4) = ∞</div><p>在线至多留下两张 τ，且支持集没有顺子；离线保留 τ 的三张牌，形成一副刻子。</p></div>
+    <div class="footer"><span>对任意固定的确定性无前瞻算法，都可以这样构造输入</span><span>11 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="lambda 分界动机">
+    <div class="topbar"><div class="left"><span>02 / REALITY CHECK</span><span class="rule"></span></div><div class="right"><span>WHY REGIMES?</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r11-regime-title">所以必须先给 λ 分界</h2><span class="slide-label">FINITE-RATIO QUESTION</span></div>
+    <div class="body-grid" style="margin-top:54px;">
+        <div class="card dark reveal" style="padding:36px; min-height:382px;"><div class="kicker" style="color:var(--coral)">INFINITE-RATIO WARNING</div><div class="formula" style="margin-top:34px; color:var(--paper);">2A<sub>r</sub> &gt; 3q</div><div class="number-hero" style="margin-top:48px;"><div class="big">∞</div><div class="unit" style="color:var(--paper);">deterministic ratio</div></div><p style="margin-top:22px; color:rgba(247,244,236,.72); font-size:22px; line-height:1.5;">一旦触发这个整数条件，问题不是“算法还不够聪明”，而是不存在有限的纯乘法竞争比。</p></div>
+        <div class="reveal"><p class="lede">因此我们不应该一上来罗列所有结果，而要先问：参数密度 λ=r/q 是否让这个攻击成立？</p><div class="comparison" style="margin-top:28px;"><div class="comparison-card"><h3>渐近危险区</h3><div class="formula">A<sub>r</sub>=2r+O(1)<br>⇒ λ &gt; 3/4</div><p>沿着参数族看，3/4 是确定性无穷下界的自然阈值。</p></div><div class="comparison-card highlight"><h3>后续研究区</h3><div class="formula">不等式未触发</div><p>只说明这一个攻击失效；有限竞争比仍然需要新的结构证明。</p></div></div><div class="scope-strip" style="margin-top:28px;"><span class="scope-label">CAREFUL</span><p>有限参数仍要直接检查 2A<sub>r</sub> &gt; 3q；λ≤3/4 不是自动得到上界。</p></div></div>
+    </div>
+    <div class="formula-box reveal" style="margin-top:34px; border-color:var(--blue);"><div class="formula">三牌型静态界 → 共享窗口随机 charging → 五牌型静态界</div><p class="small" style="margin-top:15px;">先建立所有算法都要面对的结构基线，再直接对离线面子收费，最后用更大的局部块继续压低常数。</p></div>
+    <div class="footer"><span>先排除无穷区域，再研究有限竞争比</span><span>12 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="三牌型局部结构">
+    <div class="topbar"><div class="left"><span>03 / THREE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>LOCAL BLOCK</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r12-title">三牌型分块：先建立静态结构基线</h2><span class="slide-label">LOCAL LEMMA</span></div>
+    <div class="body-grid">
+        <div class="reveal"><p class="lede">把每种花色拆成连续三个牌型的块。块内只允许顺子 123 和三张同牌刻子。</p><div class="sequence-line"><span class="seq">τ₁</span><span class="arrow">+</span><span class="seq">τ₂</span><span class="arrow">+</span><span class="seq">τ₃</span></div><div class="block-visual"><div class="block-column"><span>x₁</span></div><div class="block-column"><span>x₂</span></div><div class="block-column"><span>x₃</span></div></div><div class="block-caption"><span>局部牌数</span><span>局部最大面子数 m<sub>block</sub></span></div></div>
+        <div class="card coral reveal" style="padding:36px; min-height:420px;"><div class="kicker" style="color:var(--ink)">STRUCTURAL CLAIM</div><div class="formula" style="margin-top:40px; color:var(--ink);">n<sub>block</sub><br>≤ 4 + 5/2 · m<sub>block</sub></div><p style="margin-top:30px; color:var(--ink-soft); font-size:23px; line-height:1.55;">面子越少，块内能容纳的牌越少。把所有块相加，就能控制一手最终手牌的最坏形状。</p></div>
+    </div>
+    <div class="footer"><span>第一步只看最终手牌，不问算法何时丢牌</span><span>13 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="三牌型全局静态界">
+    <div class="topbar"><div class="left"><span>03 / THREE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>GLOBAL BOUND</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r13-title">从局部相加到三牌型静态界</h2><span class="slide-label">SUM OVER SUITS</span></div>
+    <div class="split">
+        <div class="card soft reveal" style="padding:36px; min-height:390px;"><div class="kicker">GLOBAL STRUCTURE</div><div class="formula" style="margin-top:46px; font-size:48px;">|H| ≤ 2A<sub>r</sub><br>+ 5/2 · M(H)</div><p class="small" style="margin-top:26px;">A<sub>r</sub> = 3(r − ⌊r/3⌋)，是三种花色中不被顺子结构覆盖的牌型尺度。</p></div>
+        <div class="reveal"><p class="lede">若最终手牌已经饱和，|H|=B=3q。于是它至少包含</p><div class="formula-box" style="margin-top:24px;"><div class="formula">L₃(r,q) = 2/5 · (3q − 2A<sub>r</sub>)</div></div><p class="lede" style="margin-top:28px;">离线最多形成 q 个面子，所以结构基线是</p><div class="formula-box" style="margin-top:20px; border-color:var(--coral);"><div class="formula" style="color:var(--coral);">c₃(r,q) = q / L₃<br>= 5q / [2(3q−2A<sub>r</sub>)]</div></div></div>
+    </div>
+    <div class="footer"><span>三牌型先给出一个适用于所有饱和型过程的静态界</span><span>14 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="三牌型静态界到随机 charging">
+    <div class="topbar"><div class="left"><span>03 / THREE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>PROOF DISCIPLINE</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r14-random-title">静态基线之后，在线证明要换一种语言</h2><span class="slide-label">STATIC → ONLINE CHARGING</span></div>
+    <div class="comparison">
+        <div class="comparison-card reveal"><h3>三牌型结构界</h3><div class="formula">最终 |H| → M(H)</div><p>适用于所有饱和型过程；算法规则甚至可以完全不出现。</p></div>
+        <div class="comparison-card highlight reveal"><h3>随机 charging</h3><div class="formula">F = F<sub>K</sub> ⊎ F<sub>S</sub></div><p>固定一个离线最优面子集合，逐个面子计算被随机窗口完整保护的概率。</p></div>
+    </div>
+    <div class="objective-box reveal"><div class="formula">不再问“最终手牌够不够好”，而是问“离线每个面子有多大概率被保住？”</div><p>随机化面对 oblivious adversary；在线规则只依赖随机窗口、当前手牌和当前到牌。</p></div>
+    <div class="footer"><span>从普适结构界转向输入相关的逐面子 charging</span><span>15 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="共享窗口随机算法">
+    <div class="topbar"><div class="left"><span>04 / RANDOM CHARGING</span><span class="rule"></span></div><div class="right"><span>RANDOM WINDOW</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r15-random-title">随机算法：先选一个共享循环窗口</h2><span class="slide-label">BEFORE THE STREAM</span></div>
+    <div class="proof-flow">
+        <div class="proof-node reveal"><h3>随机选 I</h3><p>在读入第一张牌前，均匀选择长度为 a 的循环区间 I⊂ℤ<sub>r</sub>。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node coral-node reveal"><h3>共享平移</h3><p>三种花色使用同一个窗口位置，保护规则一次抽样、全程固定。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node reveal"><h3>保护四张</h3><p>窗口内每个牌型的全部四张库存受保护；溢出时只丢未保护牌。</p></div>
+    </div>
+    <div class="objective-box reveal"><div class="formula">a = min{r, ⌊q/4⌋}, 12a ≤ 3q = B</div><p>算法只依赖当前手牌、随机窗口和当前到牌，不使用未来信息。</p></div>
+    <div class="footer"><span>随机性只在开始抽一次，之后完全在线执行</span><span>16 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="随机窗口的容量不变量">
+    <div class="topbar"><div class="left"><span>04 / RANDOM CHARGING</span><span class="rule"></span></div><div class="right"><span>CAPACITY INVARIANT</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r16-random-title">保护窗口为什么能一直留住？</h2><span class="slide-label">PROTECTED STOCK</span></div>
+    <div class="param-grid">
+        <div class="param-card reveal"><div class="label">protected stock</div><div class="value">3 × a × 4</div><p class="small">三种花色；窗口内每个牌型保护四张库存。</p></div>
+        <div class="param-card coral-line reveal"><div class="label">hand capacity</div><div class="value">B = 3q</div><p class="small">由 a≤⌊q/4⌋ 得到 12a≤B。</p></div>
+        <div class="param-card gold-line reveal"><div class="label">online rule</div><div class="value">保护牌不丢</div><p class="small">手牌未满就保留；满载时只从未保护牌中丢弃。</p></div>
+        <div class="param-card reveal"><div class="label">invariant</div><div class="value">P<sub>I</sub>(t) ⊆ H<sub>t</sub></div><p class="small">所有已经到达的保护牌都在当前手牌中。</p></div>
+    </div>
+    <div class="formula-box reveal" style="margin-top:48px;"><div class="formula">12a ≤ 3q = B  ⇒  保护库存永不超过容量</div></div>
+    <div class="footer"><span>容量不变量让“随机保护”成为可执行的在线算法</span><span>17 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="随机算法的逐面子 charging">
+    <div class="topbar"><div class="left"><span>04 / RANDOM CHARGING</span><span class="rule"></span></div><div class="right"><span>FACE-BY-FACE CHARGING</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r17-random-title">固定离线最优，逐个面子收费</h2><span class="slide-label">INPUT-SPECIFIC OPT</span></div>
+    <div class="proof-flow">
+        <div class="proof-node reveal"><h3>固定 F</h3><p>取完整输入上的离线最优面子集合，|F|=OPT(σ)。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node coral-node reveal"><h3>定义 X<sub>f</sub></h3><p>X<sub>f</sub>(I)=1，当且仅当面子 f 所需的牌型全部落在窗口 I 中。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node reveal"><h3>逐点收费</h3><p>X<sub>f</sub>=1 时，f 的三张实际牌全部留在在线手牌中。</p></div>
+    </div>
+    <div class="objective-box reveal"><div class="formula">ALG(σ,I) ≥ ∑<sub>f∈F</sub> X<sub>f</sub>(I)</div><p>保护的是每个牌型的全部四张库存，所以被窗口覆盖的离线面子可以同时存在；未完成搭子不计入收益。</p></div>
+    <div class="footer"><span>证明直接使用真实 OPT，不把它粗略替换成 q</span><span>18 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="随机窗口的面子保护概率">
+    <div class="topbar"><div class="left"><span>04 / RANDOM CHARGING</span><span class="rule"></span></div><div class="right"><span>PROTECTION PROBABILITY</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r18-random-title">刻子与顺子：保护概率不同</h2><span class="slide-label">LINEAR EXPECTATION</span></div>
+    <div class="comparison">
+        <div class="comparison-card reveal"><h3>刻子</h3><div class="formula">Pr[X<sub>f</sub>=1] = a/r</div><p>只需要一个牌型落入长度为 a 的循环窗口。</p></div>
+        <div class="comparison-card highlight reveal"><h3>顺子</h3><div class="formula">Pr[X<sub>f</sub>=1] = (a−2)/r</div><p>三个连续牌型必须被同一个窗口完整覆盖；主分支要求 a≥3。</p></div>
+    </div>
+    <div class="formula-box reveal" style="margin-top:48px;"><div class="formula">E[ALG] ≥ (a/r)m<sub>K</sub> + ((a−2)/r)m<sub>S</sub></div><p class="small" style="margin-top:14px;">三种花色共享同一个随机平移；最终只用线性期望逐个相加。</p></div>
+    <div class="footer"><span>顺子是最难保护的面子，因此决定统一下界</span><span>19 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="随机算法的竞争比">
+    <div class="topbar"><div class="left"><span>04 / RANDOM CHARGING</span><span class="rule"></span></div><div class="right"><span>EXPECTED RATIO</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r19-random-title">线性期望直接给出随机上界</h2><span class="slide-label">MAIN BRANCH</span></div>
+    <div class="split">
+        <div class="card soft reveal" style="padding:34px; min-height:390px;"><div class="kicker">DIRECT CHARGING</div><div class="formula" style="margin-top:42px; font-size:48px;">E[ALG(σ)]<br>≥ (a−2)/r · OPT(σ)</div><p class="small" style="margin-top:24px;">这是对每个固定输入的关系；不要求离线最优达到容量上限。</p></div>
+        <div class="reveal"><p class="lede">因此，在 3≤a&lt;r 时，随机窗口算法满足</p><div class="formula-box" style="margin-top:28px; border-color:var(--coral);"><div class="formula" style="color:var(--coral);">ρ<sub>win</sub>(r,q) ≤ r/(a−2)</div></div><p class="small" style="margin-top:24px;">当 a=r 时所有牌型都受保护，竞争比直接是 1；a&lt;3 时使用随机面子模板 fallback。</p></div>
+    </div>
+    <div class="footer"><span>随机化上界来自保护概率，而不是最终手牌的静态形状</span><span>20 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="随机算法的渐近改进">
+    <div class="topbar"><div class="left"><span>04 / RANDOM CHARGING</span><span class="rule"></span></div><div class="right"><span>ASYMPTOTIC IMPROVEMENT</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r20-random-title">渐近上，随机 charging 严格优于三牌型基线</h2><span class="slide-label">1/4 &lt; λ &lt; 3/4</span></div>
+    <div class="body-grid">
+        <div class="card soft reveal" style="padding:34px; min-height:390px;"><div class="kicker">RANDOM WINDOW</div><div class="formula" style="margin-top:36px; font-size:44px;">ρ<sub>win</sub>(λ)<br>≤ 4λ + o(1)</div><p class="small" style="margin-top:24px;">因为 a/q→1/4，窗口保护概率在固定密度下给出线性上界。</p></div>
+        <div class="reveal"><p class="lede">三牌型结构基线的渐近形式是</p><div class="formula-box" style="margin-top:26px;"><div class="formula">c₃(λ)=5/[2(3−4λ)]</div></div><p class="lede" style="margin-top:24px;">而在整个</p><div class="formula-box" style="margin-top:18px; border-color:var(--coral);"><div class="formula" style="color:var(--coral);">1/4 &lt; λ &lt; 3/4：</div><div class="formula" style="color:var(--coral); margin-top:8px;">4λ &lt; c₃(λ)</div></div></div>
+    </div>
+    <div class="footer"><span>严格改进来自在线 charging：从“手牌形状”转向“面子被保护的概率”</span><span>21 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="随机算法的小参数 fallback">
+    <div class="topbar"><div class="left"><span>04 / RANDOM CHARGING</span><span class="rule"></span></div><div class="right"><span>FINITE PARAMETERS</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r21-random-title">小容量有 fallback，主线仍然完整</h2><span class="slide-label">SMALL-q BRANCH</span></div>
+    <div class="bound-pair">
+        <div class="bound reveal"><div class="label">WHEN a &lt; 3</div><div class="value">随机选一个合法面子模板</div><p class="small" style="margin-top:18px;">保护该模板所需牌型的全部四张库存。</p></div>
+        <div class="bound blue-bound reveal"><div class="label">FINITE GUARANTEE</div><div class="value">ρ ≤ 6r−6</div><p class="small" style="margin-top:18px;">目标区间内的小整数容量点仍有有限竞争比。</p></div>
+    </div>
+    <div class="real-params reveal"><div class="big">(9,4)</div><div class="side">a = 1<br>随机化下界：ρ* ≥ 3<br>窗口 fallback：ρ ≤ 48</div></div>
+    <div class="objective-box reveal"><div class="formula">三牌型基线 → 随机 charging 改进 → 五牌型更紧结构</div><p>随机算法已经完成目标区间的在线证明；下一步回到局部结构，研究五牌型为什么还能把静态常数压低。</p></div>
+    <div class="footer"><span>完成从普适基线到在线随机上界的第一条主线</span><span>22 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="三牌型到五牌型的转场">
+    <div class="topbar"><div class="left"><span>05 / FIVE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>WHY FIVE TYPES?</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r22-title">三牌型路线完成后，剩下的是结构缺口</h2><span class="slide-label">TRANSITION</span></div>
+    <div class="proof-flow">
+        <div class="proof-node reveal"><h3>三牌型静态</h3><p>给出适用于所有饱和型过程的普适基线 c<sub>3</sub>。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node coral-node reveal"><h3>随机 charging</h3><p>共享窗口直接保护离线面子，渐近得到 4λ+o(1)&lt;c<sub>3</sub>。</p></div>
+        <div class="proof-arrow reveal">→</div>
+        <div class="proof-node reveal"><h3>五牌型静态</h3><p>改用更大的局部块，把结构系数从 5/2 压到 2。</p></div>
+    </div>
+    <div class="objective-box reveal"><div class="formula">下一问：能否用更强的局部结构，把基线从 c₃ 继续压低？</div><p>从在线随机证明回到五牌型的最小割与残余分解。</p></div>
+    <div class="footer"><span>从在线 charging 回到更紧的局部结构界</span><span>23 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="五牌型局部结构">
+    <div class="topbar"><div class="left"><span>05 / FIVE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>LOCAL STRUCTURE</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r23-title">五牌型分块：局部结构更紧</h2><span class="slide-label">123 / 234 / 345</span></div>
+    <div class="body-grid">
+        <div class="reveal"><p class="lede">一个连续五牌型块有三个顺子模板。令 x=(x₁,…,x₅) 表示五个牌型的出现次数。</p><div class="sequence-line"><span class="seq">123</span><span class="arrow">+</span><span class="seq">234</span><span class="arrow">+</span><span class="seq">345</span></div><div class="block-visual" style="margin-top:46px;"><div class="block-column"><span>x₁</span></div><div class="block-column"><span>x₂</span></div><div class="block-column"><span>x₃</span></div><div class="block-column"><span>x₄</span></div><div class="block-column"><span>x₅</span></div></div></div>
+        <div class="card soft reveal" style="padding:34px; min-height:420px;"><div class="kicker">EXACT LOCAL OBJECTIVE</div><div class="formula" style="margin-top:30px; font-size:40px;">m₅(x)<br>= max [顺子数 + 刻子数]</div><p class="small" style="margin-top:28px;">不枚举在线决策，只研究每个完整五牌型块最终能承载多少张牌。</p><div class="formula-box" style="margin-top:24px;"><div class="formula" style="font-size:34px;">x ∈ {0,1,2,3,4}<sup>5</sup></div></div></div>
+    </div>
+    <div class="footer"><span>块变大，顺子之间的重叠关系也变得可利用</span><span>24 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="五牌型最小割公式">
+    <div class="topbar"><div class="left"><span>05 / FIVE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>MIN-CUT VIEW</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r24-title">顺子最大副数 = 一个位置最小割</h2><span class="slide-label">MAX-FLOW / MIN-CUT</span></div>
+    <div class="cut-diagram reveal"><div class="cut-nodes"><div class="cut-node">1</div><div class="cut-link"></div><div class="cut-node">2</div><div class="cut-link"></div><div class="cut-node central">3</div><div class="cut-link"></div><div class="cut-node">4</div><div class="cut-link"></div><div class="cut-node">5</div></div><div class="cut-labels"><span>割 {3}</span><span>割 {1,4}</span><span>割 {2,4}</span><span>割 {2,5}</span></div></div>
+    <div class="formula-box reveal" style="margin-top:54px;"><div class="formula">S(x) = min { x₃, x₁+x₄, x₂+x₄, x₂+x₅ }</div></div>
+    <p class="small reveal" style="margin-top:22px;">区间网络的整数性保证：这个 min-cut 公式不仅给上界，也能实现。</p>
+    <div class="footer"><span>五牌型证明的第一步：精确控制最多能取多少副顺子</span><span>25 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="五牌型残余分解">
+    <div class="topbar"><div class="left"><span>05 / FIVE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>RESIDUAL DECOMPOSITION</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r25-title">顺子取满以后，剩余牌还能贡献多少？</h2><span class="slide-label">S + G ≤ 8</span></div>
+    <div class="residual-grid">
+        <div class="residual-card reveal"><h3>残余向量</h3><div class="formula" style="margin-top:24px; font-size:39px;">∑x<sub>i</sub> = 3S + 2C + G</div><p>S：顺子副数；C：残余刻子数；G：模三余量总和。</p></div>
+        <div class="residual-card reveal"><h3>核心局部引理</h3><div class="formula" style="margin-top:24px; font-size:39px;">S + G ≤ 8</div><p>按最小割分类，并在达到 S 的顺子方案中做交换，控制余量。</p></div>
+    </div>
+    <div class="exception reveal">于是一个完整五牌型块满足：∑x<sub>i</sub> ≤ 8 + 2m₅(x)。特殊状态 x=(4,4,3,4,4) 单独检查，也满足该式。</div>
+    <div class="formula-box reveal" style="margin-top:42px;"><div class="formula">n<sub>block</sub> ≤ 8 + 2m<sub>block</sub></div></div>
+    <div class="footer"><span>常数 8 来自局部残余结构，而不是某个在线算法</span><span>26 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="五牌型全局静态界">
+    <div class="topbar"><div class="left"><span>05 / FIVE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>GLOBAL BOUND</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r26-title">五牌型分块把静态常数推到 2</h2><span class="slide-label">D₅(r)</span></div>
+    <div class="split">
+        <div class="card soft reveal" style="padding:34px; min-height:370px;"><div class="kicker">BLOCK + TAIL</div><div class="formula" style="margin-top:42px; font-size:46px;">D₅(r)=24⌊r/5⌋<br>+12(r mod 5)</div><p class="small" style="margin-top:24px;">完整块每块贡献 8；三个尾块用四张库存上界处理。</p></div>
+        <div class="reveal"><div class="formula-box"><div class="formula">|H| ≤ D₅(r) + 2M(H)</div></div><p class="lede" style="margin-top:28px;">当 B=3q &gt; D₅(r) 时，饱和手牌至少有</p><div class="formula-box" style="margin-top:22px; border-color:var(--coral);"><div class="formula" style="color:var(--coral);">M(H) ≥ [3q − D₅(r)] / 2</div></div><p class="small" style="margin-top:20px;">这仍然是最终手牌的静态推论。</p></div>
+    </div>
+    <div class="footer"><span>五牌型只把静态界做低；这里不引入五牌型算法</span><span>27 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="三牌型与五牌型静态界比较">
+    <div class="topbar"><div class="left"><span>05 / FIVE-TYPE STATIC</span><span class="rule"></span></div><div class="right"><span>COMPARE CONSTANTS</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r27-title">在同一密度区间，五牌型静态界更低</h2><span class="slide-label">15 ∣ r</span></div>
+    <div class="comparison">
+        <div class="comparison-card reveal"><h3>三牌型基准</h3><div class="formula">c₃ = 5 / [2(3−4λ)]</div><p>对所有饱和型过程成立的结构基线。</p></div>
+        <div class="comparison-card highlight reveal"><h3>五牌型静态</h3><div class="formula">c₅ = 2 / [3−(24/5)λ]</div><p>当 15∣r 且 λ&lt;3/8 时，c₅&lt;c₃。</p></div>
+    </div>
+    <div class="formula-box reveal" style="margin-top:54px; border-color:var(--coral);"><div class="formula" style="color:var(--coral);">c₅ &lt; c₃  ⇔  λ &lt; 3/8</div><p class="small" style="margin-top:16px;">因此在 15∣r 且 1/3&lt;λ&lt;3/8 时，五牌型静态界严格优于三牌型基线。</p></div>
+    <div class="footer"><span>比较的是两个静态结构常数，不是两个已完成的算法</span><span>28 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="结果边界">
+    <div class="topbar"><div class="left"><span>06 / FRONTIERS</span><span class="rule"></span></div><div class="right"><span>HONEST BOUNDARY</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r28-title">到这里，哪些是算法保证，哪些只是静态界？</h2><span class="slide-label">WHAT IS PROVED</span></div>
+    <div class="truth-grid">
+        <div class="truth-card reveal"><h3>三牌型静态</h3><p>|H|≤2A<sub>r</sub>+(5/2)M(H)，从而得到 c₃。它对所有饱和型最终手牌成立。</p></div>
+        <div class="truth-card reveal"><h3>随机窗口算法</h3><p>保护窗口内全部四张库存，逐个离线面子 charging；固定密度下给出 ρ≤4λ+o(1)。</p></div>
+        <div class="truth-card reveal"><h3>五牌型静态</h3><p>|H|≤D₅(r)+2M(H)，从而得到 c₅；改进来自更强的局部结构。</p></div>
+        <div class="truth-card warn reveal"><h3>尚未声称</h3><p>随机化上下界之间仍有 gap；五牌型 c₅ 是更紧的结构上界，不等于已知最优竞争比。</p></div>
+    </div>
+    <div class="footer"><span>把结果边界说清楚，本身就是研究汇报的一部分</span><span>29 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="开放问题">
+    <div class="topbar"><div class="left"><span>06 / FRONTIERS</span><span class="rule"></span></div><div class="right"><span>OPEN QUESTIONS</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r29-title">下一步：把结构界推进成更强的在线结论</h2><span class="slide-label">RESEARCH AGENDA</span></div>
+    <div class="truth-grid">
+        <div class="truth-card reveal"><h3>随机化 gap</h3><p>能否把 4λ+o(1) 的随机上界推进到接近 4λ/3 的下界？</p></div>
+        <div class="truth-card reveal"><h3>确定性中间区间</h3><p>能否在 3/8≤λ&lt;3/4 中构造真正算法相关的 charging？</p></div>
+        <div class="truth-card reveal"><h3>常数是否还能降</h3><p>五牌型局部引理的常数 8 与全局系数 2 是否可以继续锐化？</p></div>
+        <div class="truth-card warn reveal"><h3>模型扩展</h3><p>有限前瞻、随机化下界和动态槽位复用会如何改变这张结果地图？</p></div>
+    </div>
+    <div class="footer"><span>未来问题集中在“结构—决策—证明”的耦合</span><span>30 / 31</span></div>
+</section>
+
+<section class="slide" aria-label="总结与开放问题">
+    <div class="topbar"><div class="left"><span>06 / FRONTIERS</span><span class="rule"></span></div><div class="right"><span>TAKEAWAYS</span></div></div>
+    <div class="slide-heading"><h2 class="reveal" data-editable data-edit-id="r30-title">结论：先做静态基线，再用算法特征争取改进</h2><span class="slide-label">FINAL SUMMARY</span></div>
+    <div class="comparison">
+        <div class="comparison-card reveal"><h3>三步主线</h3><div class="formula">三牌型静态<br>→ 随机 charging<br>→ 五牌型静态</div><p>先建立所有算法的结构基线，再用保护概率直接收费，最后用更大局部块继续压低常数。</p></div>
+        <div class="comparison-card highlight reveal"><h3>最重要的边界</h3><div class="formula">4λ &lt; c₃<br>c₅ &lt; c₃</div><p>随机 charging 已给出渐近改进；五牌型继续提供更紧的结构上界。</p></div>
+    </div>
+    <div class="objective-box reveal"><div class="formula">谢谢，欢迎讨论：结构界如何变成真正更强的在线算法？</div><p>课堂 pre 汇报 · 参数化单人麻将在线面子保留问题</p></div>
+    <div class="footer"><span class="accent">THANK YOU / QUESTIONS</span><span>31 / 31</span></div>
+</section>
+
+</main>
+</div>
+
+<div class="deck-ui" aria-label="演示文稿进度"><span class="slide-no" id="slideNo">01 / 31</span><span class="progress-track"><span class="progress-fill" id="progressFill"></span></span><span>← → / SPACE</span></div>
+<div class="edit-hotzone" aria-label="显示编辑按钮"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)" aria-label="切换编辑模式">✎</button>
+<div class="edit-panel" id="editPanel"><button id="saveEdits">保存</button><button id="exportDeck">导出 HTML</button><button id="closeEdit">关闭</button></div>
+
+<script>
+class SlidePresentation {
+    constructor() {
+        this.slides = [...document.querySelectorAll('.slide')];
+        this.currentSlide = 0;
+        this.stage = document.getElementById('deckStage');
+        this.progressFill = document.getElementById('progressFill');
+        this.slideNo = document.getElementById('slideNo');
+        this.wheelLocked = false;
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.setupTouchNav();
+        this.setupWheelNav();
+        this.showSlide(0);
+    }
+
+    setupStageScale() {
+        const scale = () => {
+            const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+            const x = (window.innerWidth - 1920 * factor) / 2;
+            const y = (window.innerHeight - 1080 * factor) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+        };
+        scale();
+        window.addEventListener('resize', scale);
+    }
+
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (event) => {
+            const target = event.target;
+            const isEditing = target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+            if (isEditing && !['Escape'].includes(event.key)) return;
+            if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) {
+                event.preventDefault();
+                this.next();
+            }
+            if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) {
+                event.preventDefault();
+                this.previous();
+            }
+        });
+    }
+
+    setupTouchNav() {
+        let startX = 0;
+        let startY = 0;
+        window.addEventListener('touchstart', (event) => {
+            startX = event.changedTouches[0].screenX;
+            startY = event.changedTouches[0].screenY;
+        }, { passive: true });
+        window.addEventListener('touchend', (event) => {
+            const endX = event.changedTouches[0].screenX;
+            const endY = event.changedTouches[0].screenY;
+            const dx = endX - startX;
+            const dy = endY - startY;
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? this.next() : this.previous();
+        }, { passive: true });
+    }
+
+    setupWheelNav() {
+        window.addEventListener('wheel', (event) => {
+            if (this.wheelLocked || Math.abs(event.deltaY) < 12) return;
+            this.wheelLocked = true;
+            event.deltaY > 0 ? this.next() : this.previous();
+            window.setTimeout(() => { this.wheelLocked = false; }, 520);
+        }, { passive: true });
+    }
+
+    next() {
+        this.showSlide(this.currentSlide + 1);
+    }
+
+    previous() {
+        this.showSlide(this.currentSlide - 1);
+    }
+
+    showSlide(index) {
+        this.currentSlide = Math.max(0, Math.min(index, this.slides.length - 1));
+        this.slides.forEach((slide, i) => {
+            const active = i === this.currentSlide;
+            slide.classList.toggle('active', active);
+            slide.classList.toggle('visible', active);
+            slide.setAttribute('aria-hidden', String(!active));
+        });
+        const progress = ((this.currentSlide + 1) / this.slides.length) * 100;
+        this.progressFill.style.width = `${progress}%`;
+        this.slideNo.textContent = `${String(this.currentSlide + 1).padStart(2, '0')} / ${String(this.slides.length).padStart(2, '0')}`;
+        window.location.hash = `slide-${this.currentSlide + 1}`;
+    }
+}
+
+class InlineEditor {
+    constructor() {
+        this.isActive = false;
+        this.key = 'mahjong-online-research-slide-edits';
+        this.toggle = document.getElementById('editToggle');
+        this.panel = document.getElementById('editPanel');
+        this.bind();
+        this.restore();
+    }
+
+    bind() {
+        this.toggle.addEventListener('click', () => this.toggleEditMode());
+        document.getElementById('saveEdits').addEventListener('click', () => this.save());
+        document.getElementById('exportDeck').addEventListener('click', () => this.export());
+        document.getElementById('closeEdit').addEventListener('click', () => this.toggleEditMode(false));
+        document.addEventListener('keydown', (event) => {
+            if ((event.key === 'e' || event.key === 'E') && !event.target.isContentEditable) this.toggleEditMode();
+        });
+        const hotzone = document.querySelector('.edit-hotzone');
+        let hideTimeout = null;
+        const show = () => { clearTimeout(hideTimeout); this.toggle.classList.add('show'); };
+        const hide = () => { hideTimeout = window.setTimeout(() => { if (!this.isActive) this.toggle.classList.remove('show'); }, 400); };
+        hotzone.addEventListener('mouseenter', show);
+        hotzone.addEventListener('mouseleave', hide);
+        this.toggle.addEventListener('mouseenter', show);
+        this.toggle.addEventListener('mouseleave', hide);
+    }
+
+    toggleEditMode(force) {
+        this.isActive = typeof force === 'boolean' ? force : !this.isActive;
+        document.body.classList.toggle('edit-mode', this.isActive);
+        this.toggle.classList.toggle('active', this.isActive);
+        this.panel.classList.toggle('active', this.isActive);
+        document.querySelectorAll('[data-editable]').forEach((element) => {
+            element.contentEditable = String(this.isActive);
+            element.spellcheck = this.isActive;
+        });
+    }
+
+    save() {
+        const values = {};
+        document.querySelectorAll('[data-editable]').forEach((element) => { values[element.dataset.editId] = element.innerHTML; });
+        try { localStorage.setItem(this.key, JSON.stringify(values)); } catch (error) { return; }
+        this.toggleEditMode(false);
+    }
+
+    restore() {
+        try {
+            const values = JSON.parse(localStorage.getItem(this.key) || '{}');
+            document.querySelectorAll('[data-editable]').forEach((element) => {
+                if (values[element.dataset.editId]) element.innerHTML = values[element.dataset.editId];
+            });
+        } catch (error) {}
+    }
+
+    export() {
+        const clone = document.documentElement.cloneNode(true);
+        clone.querySelectorAll('.deck-ui, .edit-hotzone, .edit-toggle, .edit-panel').forEach((element) => element.remove());
+        clone.querySelectorAll('[contenteditable]').forEach((element) => element.removeAttribute('contenteditable'));
+        const html = `<!doctype html>\n<html lang="zh-CN">${clone.querySelector('head').outerHTML}${clone.querySelector('body').outerHTML}</html>`;
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'mahjong_online_research_slides.html';
+        link.click();
+        URL.revokeObjectURL(link.href);
+    }
+}
+
+new SlidePresentation();
+new InlineEditor();
+</script>
+</body>
+</html>
