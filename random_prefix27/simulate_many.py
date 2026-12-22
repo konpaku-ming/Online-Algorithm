@@ -29,9 +29,6 @@ FIELDS = (
     "player2_melds",
     "player3_melds",
     "player4_melds",
-    "greedy_mean",
-    "four_slot_mean",
-    "difference",
 )
 
 DEFAULT_CACHE_CLEAR_INTERVAL = 32
@@ -47,14 +44,12 @@ def initialize_worker(cache_clear_interval: int) -> None:
     _worker_games_since_clear = 0
 
 
-def run_seed(seed: int) -> tuple[int, int, int, int, int, float, float, float]:
+def run_seed(seed: int) -> tuple[int, int, int, int, int]:
     global _worker_games_since_clear
     try:
         result = simulate_game(seed)
         m1, m2, m3, m4 = result.meld_counts
-        greedy = (m1 + m3) / 2.0
-        four_slot = (m2 + m4) / 2.0
-        return seed, m1, m2, m3, m4, greedy, four_slot, greedy - four_slot
+        return seed, m1, m2, m3, m4
     finally:
         _worker_games_since_clear += 1
         if _worker_games_since_clear >= _worker_cache_clear_interval:
@@ -75,16 +70,23 @@ def read_existing(path: Path) -> tuple[list[dict[str, str]], set[int]]:
     return rows, seeds
 
 
-def write_row(stream, record: tuple[int, int, int, int, int, float, float, float]) -> None:
+def write_row(stream, record: tuple[int, int, int, int, int]) -> None:
     writer = csv.DictWriter(stream, fieldnames=FIELDS)
     writer.writerow(row_from_tuple(record))
     stream.flush()
 
 
 def summarize(rows: Iterable[dict[str, object]]) -> dict[str, float | int]:
-    differences = [float(row["difference"]) for row in rows]
-    greedy = [float(row["greedy_mean"]) for row in rows]
-    four_slot = [float(row["four_slot_mean"]) for row in rows]
+    rows = list(rows)
+    greedy = [
+        (int(row["player1_melds"]) + int(row["player3_melds"])) / 2.0
+        for row in rows
+    ]
+    four_slot = [
+        (int(row["player2_melds"]) + int(row["player4_melds"])) / 2.0
+        for row in rows
+    ]
+    differences = [g - f for g, f in zip(greedy, four_slot)]
     n = len(differences)
     if n == 0:
         return {"games": 0}

@@ -59,6 +59,8 @@ python3 -m random_prefix27.simulate_many \
 - `--cache-clear-interval` 是每个 worker 清除进程级算法缓存的局数，默认为 32。清除缓存不会改变结果，只影响跨局缓存复用和运行时间。
 - `--resume` 读取已有 CSV，并跳过其中已经出现的种子。
 
+输出 CSV 的每行包含 `seed` 和 `player1_melds` 至 `player4_melds` 五列。每局实际保留的模拟结果是四位玩家的终局面子数，策略均值和差值只在汇总时计算。
+
 Linux 和 macOS 通常使用 `fork` 启动进程。没有 `fork` 的平台会自动回退到 `spawn`。批量入口必须使用 `python3 -m random_prefix27.simulate_many` 形式，以保证子进程能够正确导入模块。
 
 ## 5. 可选检查
