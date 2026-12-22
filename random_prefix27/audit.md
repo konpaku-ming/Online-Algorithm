@@ -50,6 +50,6 @@ python3 -B random_prefix27/checks/verify.py
 
 ## 4. 历史计算的隔离
 
-[旧单色轮廓程序](../archive/random_prefix30/mahjong_random_prefix30_ukeire_profile_upper_bound.py)中的 `local_profile_polynomials` 遍历 $5^9=1953125$ 个计数向量，并调用局部最优面子数递推。[旧库存复核程序](../archive/random_prefix30/ukeire_proof/verify.py)读取外部库存、起手数据和价格表。[D30 旧证明](../archive/random_prefix30/mahjong_random_prefix30_d30_lower_bound_proof.md)还使用前缀计数和弃牌树。这些材料已单独归档，本次只检查其依赖，没有运行历史枚举程序。
+旧的 30 张模型、D30 证明和枚举程序不属于当前 27 张随机前缀主线，当前仓库不再保留这些文件。它们曾包含单色轮廓枚举、库存表和前缀弃牌树，因此不能作为当前定理的证明依据。本次检查只覆盖定稿的结构证明与解析公式，没有运行历史枚举程序。
 
 本次检查覆盖定稿的推导与算术可复现性，不包括对归档中的每项旧结果重新认证，也没有实施四人对局实验。
