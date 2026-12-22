@@ -17,10 +17,11 @@ python3 -m random_prefix27.simulator 20261222
 ~~~bash
 python3 -m random_prefix27.simulate_many \\
   --games 10000 --start-seed 20261222 \\
-  --workers 16 --output results.csv --chunksize 1
+  --workers 16 --output results.csv --chunksize 1 \\
+  --cache-clear-interval 32
 ~~~
 
-程序按独立牌墙统计两个策略的平均面子数差，并实时写入 CSV。中断后可用相同参数加 `--resume` 继续，已有种子会跳过。`--workers` 应根据远程机器的 CPU 和内存调整。
+程序按独立牌墙统计两个策略的平均面子数差，并实时写入 CSV。中断后可用相同参数加 `--resume` 继续，已有种子会跳过。`--workers` 应根据远程机器的 CPU 和内存调整。每个 worker 默认每完成 32 局清除一次进程级算法缓存，清除只影响跨局缓存复用，不改变模拟结果。
 
 ## 已固定的牌局行为
 

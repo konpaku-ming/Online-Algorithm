@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Iterable
 
 try:
-    from .simulator import simulate_game
+    from .simulator import clear_simulation_caches, simulate_game
 except ImportError:  # pragma: no cover - direct script execution
-    from simulator import simulate_game
+    from simulator import clear_simulation_caches, simulate_game
 
 
 FIELDS = (
@@ -34,13 +34,32 @@ FIELDS = (
     "difference",
 )
 
+DEFAULT_CACHE_CLEAR_INTERVAL = 32
+_worker_cache_clear_interval = DEFAULT_CACHE_CLEAR_INTERVAL
+_worker_games_since_clear = 0
+
+
+def initialize_worker(cache_clear_interval: int) -> None:
+    """Initialize cache policy independently in every process-pool worker."""
+
+    global _worker_cache_clear_interval, _worker_games_since_clear
+    _worker_cache_clear_interval = cache_clear_interval
+    _worker_games_since_clear = 0
+
 
 def run_seed(seed: int) -> tuple[int, int, int, int, int, float, float, float]:
-    result = simulate_game(seed)
-    m1, m2, m3, m4 = result.meld_counts
-    greedy = (m1 + m3) / 2.0
-    four_slot = (m2 + m4) / 2.0
-    return seed, m1, m2, m3, m4, greedy, four_slot, greedy - four_slot
+    global _worker_games_since_clear
+    try:
+        result = simulate_game(seed)
+        m1, m2, m3, m4 = result.meld_counts
+        greedy = (m1 + m3) / 2.0
+        four_slot = (m2 + m4) / 2.0
+        return seed, m1, m2, m3, m4, greedy, four_slot, greedy - four_slot
+    finally:
+        _worker_games_since_clear += 1
+        if _worker_games_since_clear >= _worker_cache_clear_interval:
+            clear_simulation_caches()
+            _worker_games_since_clear = 0
 
 
 def row_from_tuple(record: tuple[int, int, int, int, int, float, float, float]) -> dict[str, object]:
@@ -91,9 +110,15 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("random_prefix27/results.csv"))
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--chunksize", type=int, default=1)
+    parser.add_argument(
+        "--cache-clear-interval",
+        type=int,
+        default=DEFAULT_CACHE_CLEAR_INTERVAL,
+        help="clear process-level simulation caches after this many games per worker",
+    )
     args = parser.parse_args()
-    if args.games < 0 or args.workers < 1 or args.chunksize < 1:
-        raise SystemExit("games, workers and chunksize must be positive")
+    if args.games < 0 or args.workers < 1 or args.chunksize < 1 or args.cache_clear_interval < 1:
+        raise SystemExit("games, workers, chunksize and cache-clear-interval must be positive")
 
     existing, existing_seeds = read_existing(args.output) if args.resume else ([], set())
     seeds = [args.start_seed + i for i in range(args.games) if args.start_seed + i not in existing_seeds]
@@ -107,7 +132,12 @@ def main() -> None:
             stream.flush()
         methods = mp.get_all_start_methods()
         context = mp.get_context("fork" if "fork" in methods else "spawn")
-        with ProcessPoolExecutor(max_workers=args.workers, mp_context=context) as executor:
+        with ProcessPoolExecutor(
+            max_workers=args.workers,
+            mp_context=context,
+            initializer=initialize_worker,
+            initargs=(args.cache_clear_interval,),
+        ) as executor:
             for record in executor.map(run_seed, seeds, chunksize=args.chunksize):
                 write_row(stream, record)
                 completed += 1
@@ -120,6 +150,7 @@ def main() -> None:
     result = summarize(all_rows)
     result["new_games"] = completed
     result["workers"] = args.workers
+    result["cache_clear_interval"] = args.cache_clear_interval
     result["elapsed_seconds"] = time.monotonic() - started
     for key in sorted(result):
         print(f"{key}={result[key]}")

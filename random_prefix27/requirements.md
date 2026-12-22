@@ -45,7 +45,8 @@ python3 -m random_prefix27.simulate_many \
   --start-seed 20261222 \
   --workers 16 \
   --output results.csv \
-  --chunksize 1
+  --chunksize 1 \
+  --cache-clear-interval 32
 ```
 
 参数要求如下：
@@ -55,6 +56,7 @@ python3 -m random_prefix27.simulate_many \
 - `--workers` 是并行进程数，必须为正整数。
 - `--output` 指定 CSV 路径，父目录必须可创建或已存在。
 - `--chunksize` 是进程池分发批次大小，必须为正整数。
+- `--cache-clear-interval` 是每个 worker 清除进程级算法缓存的局数，默认为 32。清除缓存不会改变结果，只影响跨局缓存复用和运行时间。
 - `--resume` 读取已有 CSV，并跳过其中已经出现的种子。
 
 Linux 和 macOS 通常使用 `fork` 启动进程。没有 `fork` 的平台会自动回退到 `spawn`。批量入口必须使用 `python3 -m random_prefix27.simulate_many` 形式，以保证子进程能够正确导入模块。

@@ -603,6 +603,29 @@ def multiset_samples(stock: tuple[int, ...], total: int) -> tuple[tuple[tuple[in
     return tuple(result)
 
 
+def clear_simulation_caches() -> None:
+    """Clear process-level memoization used by one or more simulated games.
+
+    The cached functions are pure. Clearing them changes only reuse between
+    games, so it is safe for a batch worker to call this at a fixed interval.
+    The nested cache inside ``SlotScorer.success_probability`` is local to one
+    scoring call and is released when that call returns.
+    """
+
+    for function in (
+        melds_in_region,
+        has_meld,
+        local_overlap_values,
+        local_meld_feasibility,
+        MeldSolver.max_overlap,
+        MeldSolver.max_melds,
+        completion_types,
+        triple_vectors_local,
+        multiset_samples,
+    ):
+        function.cache_clear()
+
+
 @dataclass(frozen=True)
 class SlotPlan:
     intervals: tuple[tuple[int, int, int], ...]
